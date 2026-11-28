@@ -2,7 +2,7 @@ import { useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/ui/Button'
 import { Upload, FileDown, CheckCircle2, AlertTriangle, School } from 'lucide-react'
-import { parseStudentCsv, type ParsedStudentRow } from './csvStudentParser'
+import { parseStudentCsv, parseStudentExcel, type ParsedStudentRow } from './csvStudentParser'
 
 interface StudentImportProps {
   availableClasses: { id: string; name: string }[]
@@ -51,11 +51,27 @@ export function StudentImport({
     setLoading(true)
 
     try {
-      const text = await file.text()
-      const { rows, parseErrors } = parseStudentCsv(text)
+      let rows: ParsedStudentRow[]
+      let parseErrors: string[]
+
+      const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
+
+      if (ext === 'xlsx' || ext === 'xls') {
+        // Excel path
+        const buffer = await file.arrayBuffer()
+        const result = await parseStudentExcel(buffer)
+        rows = result.rows
+        parseErrors = result.parseErrors
+      } else {
+        // CSV / text path
+        const text = await file.text()
+        const result = parseStudentCsv(text)
+        rows = result.rows
+        parseErrors = result.parseErrors
+      }
 
       if (rows.length === 0) {
-        setErrors(parseErrors.length > 0 ? parseErrors : ['No valid student rows found in CSV file.'])
+        setErrors(parseErrors.length > 0 ? parseErrors : ['No valid student rows found. Make sure the file has at least a Student ID column and a Name column.'])
         setLoading(false)
         if (fileRef.current) fileRef.current.value = ''
         return
@@ -120,10 +136,10 @@ export function StudentImport({
         )}
       </div>
 
-      {/* Step 2: Upload CSV File */}
+      {/* Step 2: Upload CSV / Excel File */}
       <div className="space-y-2">
         <label className="text-xs font-bold text-text uppercase tracking-wider block">
-          Step 2: Upload Student CSV
+          Step 2: Upload Student File (CSV or Excel)
         </label>
 
         <div className="flex gap-2 flex-wrap items-center">
@@ -141,7 +157,7 @@ export function StudentImport({
             <input
               ref={fileRef}
               type="file"
-              accept=".csv"
+              accept=".csv,.xlsx,.xls"
               onChange={handleFile}
               disabled={!selectedClassId || loading}
               className="hidden"
@@ -153,13 +169,13 @@ export function StudentImport({
                   : 'border-border bg-bg-card text-muted cursor-not-allowed'
               }`}
             >
-              <Upload size={16} /> {t('import.importCsv')}
+              <Upload size={16} /> Upload CSV / Excel
             </span>
           </label>
         </div>
 
         <p className="text-xs text-muted">
-          Smart ID Detection: Works with any student list CSV. Passwords are automatically set to each student's exact ID.
+          Accepts <strong>.csv</strong> and <strong>.xlsx / .xls</strong> (Excel) files. Columns needed: <code>student_id</code>, <code>name</code>. Phone is optional. Passwords auto-set to each student's ID.
         </p>
       </div>
 
