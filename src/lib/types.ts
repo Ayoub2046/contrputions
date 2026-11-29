@@ -1,4 +1,10 @@
-export type UserRole = 'super_admin' | 'admin' | 'student' | 'finance_manager'
+export type UserRole =
+  | 'super_admin'
+  | 'admin'
+  | 'student'
+  | 'finance_manager'
+  | 'faculty_finance_manager'
+  | 'class_finance_manager'
 
 export interface Profile {
   id: string
@@ -7,13 +13,85 @@ export interface Profile {
   phone?: string
   role: UserRole
   class_id: string | null
+  faculty_id?: string | null
+  department_id?: string | null
   created_at: string
+}
+
+export interface Faculty {
+  id: string
+  name: string
+  description?: string | null
+  office_location?: string | null
+  contact_email?: string | null
+  contact_phone?: string | null
+  dean_name?: string | null
+  status: 'active' | 'inactive'
+  created_at: string
+  created_by?: string | null
+}
+
+export interface FacultyUtility {
+  id: string
+  faculty_id: string
+  name: string
+  category: string
+  location?: string | null
+  status: 'operational' | 'maintenance' | 'closed'
+  operating_hours?: string | null
+  description?: string | null
+  contact_phone?: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface FacultyNeed {
+  id: string
+  faculty_id: string
+  title: string
+  category: string
+  priority: 'low' | 'medium' | 'high' | 'urgent'
+  estimated_cost: number
+  status: 'open' | 'in_progress' | 'fulfilled' | 'cancelled'
+  description?: string | null
+  requested_by?: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface Department {
+  id: string
+  faculty_id: string
+  name: string
+  status: 'active' | 'inactive'
+  created_at: string
+  created_by?: string | null
+  faculty_name?: string
+}
+
+export interface FacultyFinanceManager {
+  id: string
+  faculty_id: string
+  profile_id: string
+  assigned_at: string
+  assigned_by?: string | null
+}
+
+export interface ClassFinanceManager {
+  id: string
+  class_id: string
+  profile_id: string
+  assigned_at: string
+  assigned_by?: string | null
 }
 
 export interface Class {
   id: string
   name: string
   contribution_target: number
+  faculty_id?: string | null
+  department_id?: string | null
+  batch?: string | null
   created_at: string
 }
 

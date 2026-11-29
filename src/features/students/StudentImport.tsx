@@ -1,14 +1,16 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/ui/Button'
 import { Upload, FileDown, CheckCircle2, AlertTriangle, School } from 'lucide-react'
 import { parseStudentCsv, parseStudentExcel, type ParsedStudentRow } from './csvStudentParser'
+import { supabase } from '../../lib/supabase'
+import type { Faculty, Department } from '../../lib/types'
 
 interface StudentImportProps {
   availableClasses: { id: string; name: string }[]
   selectedClassId: string
   onSelectClassId: (classId: string) => void
-  onImport: (rows: ParsedStudentRow[], targetClassId: string) => Promise<string[]>
+  onImport: (rows: ParsedStudentRow[], targetClassId: string, facultyId?: string | null, departmentId?: string | null) => Promise<string[]>
 }
 
 export function StudentImport({
@@ -23,10 +25,58 @@ export function StudentImport({
   const [loading, setLoading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
+  const [faculties, setFaculties] = useState<Faculty[]>([])
+  const [departments, setDepartments] = useState<Department[]>([])
+  const [selectedFacultyId, setSelectedFacultyId] = useState('')
+  const [selectedDeptId, setSelectedDeptId] = useState('')
+
+  useEffect(() => {
+    supabase.from('faculties').select('*').eq('status', 'active').order('name').then(({ data }) => {
+      if (data) setFaculties(data)
+    })
+  }, [])
+
+  useEffect(() => {
+    if (!selectedFacultyId) {
+      setDepartments([])
+      setSelectedDeptId('')
+      return
+    }
+    supabase.from('departments').select('*').eq('faculty_id', selectedFacultyId).eq('status', 'active').order('name').then(({ data }) => {
+      if (data) setDepartments(data)
+    })
+  }, [selectedFacultyId])
+
+  useEffect(() => {
+    if (!selectedClassId) return
+    supabase
+      .from('classes')
+      .select('faculty_id, department_id')
+      .eq('id', selectedClassId)
+      .single()
+      .then(({ data }) => {
+        if (data?.faculty_id) {
+          setSelectedFacultyId(data.faculty_id)
+          if (data.department_id) {
+            supabase
+              .from('departments')
+              .select('*')
+              .eq('faculty_id', data.faculty_id)
+              .eq('status', 'active')
+              .order('name')
+              .then(({ data: depts }) => {
+                if (depts) setDepartments(depts)
+                setSelectedDeptId(data.department_id || '')
+              })
+          }
+        }
+      })
+  }, [selectedClassId])
+
   const selectedClassName = availableClasses.find((c) => c.id === selectedClassId)?.name
 
   function downloadTemplate() {
-    const csv = 'student_id,name,phone\nHS241220,Ubah Ali Adan,+252 61 2345678\nCIS241382,Abdufatah Ahmed Mohamed,+252 61 9876543'
+    const csv = 'student_id,name,phone,faculty,department\nHS241220,Ubah Ali Adan,+252 61 2345678,Public Health,Nursing\nCIS241382,Abdufatah Ahmed Mohamed,+252 61 9876543,Computing,Computer Science'
     const blob = new Blob([csv], { type: 'text/csv' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -77,7 +127,14 @@ export function StudentImport({
         return
       }
 
-      const importErrors = await onImport(rows, selectedClassId)
+      // Map rows with default faculty/department if selected
+      const mappedRows = rows.map((r) => ({
+        ...r,
+        faculty_id: selectedFacultyId || undefined,
+        department_id: selectedDeptId || undefined,
+      }))
+
+      const importErrors = await onImport(mappedRows, selectedClassId, selectedFacultyId || null, selectedDeptId || null)
       const allErrors = [...parseErrors, ...importErrors]
       setErrors(allErrors)
 
@@ -97,31 +154,72 @@ export function StudentImport({
 
   return (
     <div className="space-y-4">
-      {/* Step 1: Mandatory Class Selection */}
-      <div className="p-3.5 rounded-card border border-border bg-bg-elevated/40 space-y-2.5">
+      {/* Step 1: Mandatory Class Selection & Optional Academic Assignment */}
+      <div className="p-3.5 rounded-card border border-border bg-bg-elevated/40 space-y-3">
         <div className="flex items-center gap-2">
           <School size={16} className="text-brand-600 dark:text-brand-400" />
           <label className="text-xs font-bold text-text uppercase tracking-wider">
-            Step 1: Assign to Class <span className="text-error font-bold">*</span>
+            Step 1: Assign to Class & Academic Unit <span className="text-error font-bold">*</span>
           </label>
         </div>
 
-        <select
-          value={selectedClassId}
-          onChange={(e) => {
-            onSelectClassId(e.target.value)
-            setErrors([])
-            setSuccessMsg(null)
-          }}
-          className="w-full rounded-btn border border-border bg-bg-card px-3 py-2 text-sm text-text font-medium focus:outline-none focus:ring-2 focus:ring-brand-600/30"
-        >
-          <option value="">-- Choose Class to Assign Students (Required) --</option>
-          {availableClasses.map((c) => (
-            <option key={c.id} value={c.id}>
-              📚 {c.name}
-            </option>
-          ))}
-        </select>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className="text-xs font-semibold text-muted block mb-1">Target Class *</label>
+            <select
+              value={selectedClassId}
+              onChange={(e) => {
+                onSelectClassId(e.target.value)
+                setErrors([])
+                setSuccessMsg(null)
+              }}
+              className="w-full rounded-btn border border-border bg-bg-card px-3 py-2 text-sm text-text font-medium focus:outline-none focus:ring-2 focus:ring-brand-600/30"
+            >
+              <option value="">-- Choose Class (Required) --</option>
+              {availableClasses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  📚 {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-muted block mb-1">Faculty (Optional)</label>
+            <select
+              value={selectedFacultyId}
+              onChange={(e) => {
+                setSelectedFacultyId(e.target.value)
+                setSelectedDeptId('')
+              }}
+              className="w-full rounded-btn border border-border bg-bg-card px-3 py-2 text-sm text-text font-medium focus:outline-none focus:ring-2 focus:ring-brand-600/30"
+            >
+              <option value="">-- Assign Faculty (Optional) --</option>
+              {faculties.map((f) => (
+                <option key={f.id} value={f.id}>
+                  🏛️ {f.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-muted block mb-1">Department (Optional)</label>
+            <select
+              value={selectedDeptId}
+              onChange={(e) => setSelectedDeptId(e.target.value)}
+              disabled={!selectedFacultyId || departments.length === 0}
+              className="w-full rounded-btn border border-border bg-bg-card px-3 py-2 text-sm text-text font-medium focus:outline-none focus:ring-2 focus:ring-brand-600/30 disabled:opacity-50"
+            >
+              <option value="">-- Assign Department --</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  📖 {d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
         {selectedClassId ? (
           <div className="flex items-center gap-2 text-xs font-semibold text-success bg-success/10 border border-success/20 px-3 py-2 rounded-btn">
@@ -175,7 +273,7 @@ export function StudentImport({
         </div>
 
         <p className="text-xs text-muted">
-          Accepts <strong>.csv</strong> and <strong>.xlsx / .xls</strong> (Excel) files. Columns needed: <code>student_id</code>, <code>name</code>. Phone is optional. Passwords auto-set to each student's ID.
+          Accepts <strong>.csv</strong> and <strong>.xlsx / .xls</strong> (Excel) files. Columns supported: <code>student_id</code>, <code>name</code>, <code>phone</code>, <code>faculty</code>, <code>department</code>. Passwords auto-set to each student's ID.
         </p>
       </div>
 

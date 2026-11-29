@@ -17,6 +17,9 @@ import { RecycleBinPage } from './features/recyclebin/RecycleBinPage'
 import { LandingPage } from './features/landing/LandingPage'
 import { LandingCmsPage } from './features/cms/LandingCmsPage'
 import { AdminContactsPage } from './features/admins/AdminContactsPage'
+import { FacultiesPage } from './features/faculties/FacultiesPage'
+import { FacultyFinanceDashboard } from './features/faculties/FacultyFinanceDashboard'
+import { ClassFinanceDashboard } from './features/faculties/ClassFinanceDashboard'
 
 function AppLayout() {
   const { user, signOut } = useAuth()
@@ -38,6 +41,12 @@ function AppLayout() {
           <Route path="/recycle-bin" element={<RecycleBinPage />} />
           <Route path="/admin-contacts" element={<AdminContactsPage />} />
           <Route path="/landing-cms" element={<LandingCmsPage />} />
+          {/* Faculty & Department Management */}
+          <Route path="/faculties" element={<FacultiesPage />} />
+          {/* Faculty Finance Manager Dashboard */}
+          <Route path="/faculty-finance" element={<FacultyFinanceDashboard />} />
+          {/* Class Finance Manager Dashboard */}
+          <Route path="/class-finance" element={<ClassFinanceDashboard />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </ErrorBoundary>

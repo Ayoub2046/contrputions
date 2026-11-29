@@ -32,12 +32,16 @@ import {
   AlertTriangle,
   Phone,
   PhoneCall,
-  MessageSquare,
-  MessageSquareText,
+  MessageCircle,
+  Smartphone,
   Lock,
   Shield,
   Send,
   RefreshCw,
+  Building2,
+  Mail,
+  MapPin,
+  UserCheck,
 } from 'lucide-react'
 
 interface StudentDashboardViewProps {
@@ -99,6 +103,26 @@ export function StudentDashboardView({ userId, classId }: StudentDashboardViewPr
         !l.name?.toLowerCase().includes('ayoub')
     )
   }, [classLeaders])
+
+  // Combines assigned Class Admins and Class Finance Manager (strictly non-super_admin)
+  const allClassLeaders = useMemo(() => {
+    const list = [...visibleClassAdmins]
+    if (data?.classFinanceManager?.name) {
+      const id = data.classFinanceManager.id || `cfm_${data.classFinanceManager.name}`
+      const alreadyIncluded = list.some((l) => l.id === id || l.name === data.classFinanceManager?.name)
+      if (!alreadyIncluded) {
+        list.push({
+          id,
+          name: data.classFinanceManager.name,
+          phone: data.classFinanceManager.phone || null,
+          role: data.classFinanceManager.role || 'class_finance_manager',
+          student_id: data.classFinanceManager.student_id || '',
+          isAssignedClassAdmin: false,
+        })
+      }
+    }
+    return list
+  }, [visibleClassAdmins, data?.classFinanceManager])
 
   // 1-on-1 Confidential Private Messages history (Student <-> Class Admin)
   const [privateDms, setPrivateDms] = useState<StudentPrivateMessage[]>([])
@@ -428,8 +452,18 @@ export function StudentDashboardView({ userId, classId }: StudentDashboardViewPr
                 {appName} Student Portal
               </span>
               <span className="text-xs font-semibold text-[#1176BC] dark:text-[#9FBBDE] bg-[#9FBBDE]/20 dark:bg-[#172D47] border border-[#9FBBDE]/40 dark:border-[#203854] px-2 py-0.5 rounded-full">
-                {data.className}
+                {data.className} {data.batch ? `• ${data.batch}` : ''}
               </span>
+              {data.facultyName && (
+                <span className="text-xs font-semibold text-[#0B1A2B] dark:text-[#FFFFFF] bg-[#ECECEC] dark:bg-[#172D47] border border-[#C6CACB] dark:border-[#203854] px-2 py-0.5 rounded-full">
+                  🏛️ {data.facultyName}
+                </span>
+              )}
+              {data.departmentName && (
+                <span className="text-xs font-semibold text-[#0B1A2B] dark:text-[#FFFFFF] bg-[#ECECEC] dark:bg-[#172D47] border border-[#C6CACB] dark:border-[#203854] px-2 py-0.5 rounded-full">
+                  📖 {data.departmentName}
+                </span>
+              )}
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-[#0B1A2B] dark:text-[#FFFFFF] tracking-tight">
               {t('dashboard.welcome', { name: user?.name || 'Student' })}
@@ -546,6 +580,12 @@ export function StudentDashboardView({ userId, classId }: StudentDashboardViewPr
                   ID: {user?.student_id}
                 </span>
                 <span className="font-sans font-semibold text-[#FFFFFF]/95">{data.className}</span>
+                {data.facultyName && (
+                  <span className="font-sans text-[11px] text-[#FFFFFF]/85">· 🏛️ {data.facultyName}</span>
+                )}
+                {data.departmentName && (
+                  <span className="font-sans text-[11px] text-[#FFFFFF]/85">· 📖 {data.departmentName}</span>
+                )}
               </div>
             </div>
 
@@ -630,156 +670,590 @@ export function StudentDashboardView({ userId, classId }: StudentDashboardViewPr
         </div>
       </div>
 
-      {/* 2.5. YOUR CLASS ADMIN & DIRECT CONTACT (Visible, Call, SMS Text, WhatsApp & In-App Note) */}
-      <div className="space-y-3">
+      {/* 2.2 ACADEMIC AFFILIATION & FINANCIAL LEADERSHIP (Module 6) */}
+      <Card className="rounded-2xl border-[#9FBBDE]/40 dark:border-[#203854] bg-[#FFFFFF] dark:bg-[#102033] p-4 sm:p-5 shadow-xs">
+        <div className="flex items-center justify-between border-b border-[#ECECEC] dark:border-[#203854] pb-3 mb-3">
+          <div className="flex items-center gap-2">
+            <Building2 size={18} className="text-[#1176BC] dark:text-[#25A8E0]" />
+            <h3 className="text-sm font-bold text-[#0B1A2B] dark:text-[#FFFFFF]">
+              Academic &amp; Financial Leadership
+            </h3>
+          </div>
+          <span className="text-[11px] font-semibold text-[#1176BC] dark:text-[#25A8E0] bg-[#9FBBDE]/20 px-2 py-0.5 rounded-full">
+            Official University Record
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="p-3 rounded-xl bg-bg-elevated/40 border border-border/40">
+            <span className="text-[10px] uppercase font-bold text-muted tracking-wider block">Faculty</span>
+            <p className="text-sm font-semibold text-text truncate mt-0.5">{data.facultyName || 'General Academic Unit'}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-bg-elevated/40 border border-border/40">
+            <span className="text-[10px] uppercase font-bold text-muted tracking-wider block">Department</span>
+            <p className="text-sm font-semibold text-text truncate mt-0.5">{data.departmentName || 'General Department'}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-bg-elevated/40 border border-border/40">
+            <span className="text-[10px] uppercase font-bold text-muted tracking-wider block">Class &amp; Batch</span>
+            <p className="text-sm font-semibold text-text truncate mt-0.5">
+              {data.className} {data.batch ? `(${data.batch})` : ''}
+            </p>
+          </div>
+          <div className="p-3 rounded-xl bg-bg-elevated/40 border border-border/40">
+            <span className="text-[10px] uppercase font-bold text-muted tracking-wider block">Contribution Status</span>
+            <span className={`inline-flex items-center gap-1 text-xs font-bold mt-1 ${isPaid ? 'text-success' : isPartial ? 'text-warning' : 'text-error'}`}>
+              {isPaid ? '100% Cleared' : isPartial ? 'Partial Paid' : 'Payment Due'}
+            </span>
+          </div>
+        </div>
+
+        {/* Leadership Quick Connect strip — 5-Icon Attractive Toolbar */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 pt-3 border-t border-[#ECECEC] dark:border-[#203854]">
+          {/* Class Leader / Finance Officer */}
+          {(() => {
+            const classLeader = allClassLeaders[0] || (data.classFinanceManager ? {
+              id: data.classFinanceManager.id || 'class_finance_manager',
+              name: data.classFinanceManager.name,
+              phone: data.classFinanceManager.phone || null,
+              role: 'class_finance_manager',
+              student_id: data.classFinanceManager.student_id || '',
+            } : null)
+            const classLeaderName = classLeader?.name || 'Class Admin'
+            const classLeaderPhone = classLeader?.phone || data.classFinanceManager?.phone || null
+            const classLeaderWa = classLeaderPhone ? formatWhatsAppNumber(classLeaderPhone) : ''
+            const classLeaderEmail = classLeader?.student_id ? `${classLeader.student_id}@classbank.local` : 'admin@classbank.local'
+
+            return (
+              <div className="p-3 rounded-xl bg-bg-elevated/40 border border-border/40 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[10px] uppercase font-bold text-[#1176BC] dark:text-[#25A8E0] tracking-wider block flex items-center gap-1">
+                      <Shield size={10} /> Class Leadership
+                    </span>
+                    <p className="text-xs font-bold text-text truncate mt-0.5">
+                      {classLeaderName}
+                    </p>
+                  </div>
+                  {classLeaderPhone && (
+                    <span className="text-[11px] font-mono text-muted font-semibold shrink-0">
+                      {classLeaderPhone}
+                    </span>
+                  )}
+                </div>
+
+                {/* 5 Attractive Quick Icons */}
+                <div className="flex items-center gap-1.5 pt-0.5">
+                  <a
+                    href={classLeaderPhone ? `tel:${classLeaderPhone}` : '#'}
+                    onClick={(e) => { if (!classLeaderPhone) e.preventDefault() }}
+                    className={`flex-1 p-2 rounded-lg flex items-center justify-center transition-all ${
+                      classLeaderPhone ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-2xs hover:scale-105' : 'bg-muted/10 text-muted/40 cursor-not-allowed'
+                    }`}
+                    title={classLeaderPhone ? `Call ${classLeaderName}` : 'Phone not listed'}
+                  >
+                    <PhoneCall size={13} />
+                  </a>
+
+                  <a
+                    href={classLeaderWa ? `https://wa.me/${classLeaderWa}?text=${encodeURIComponent(`Hello ${classLeaderName}, I am ${user?.name || 'a student'} (${user?.student_id || ''}) from ${data.className}.`)}` : '#'}
+                    target={classLeaderWa ? '_blank' : undefined}
+                    rel="noopener noreferrer"
+                    onClick={(e) => { if (!classLeaderWa) e.preventDefault() }}
+                    className={`flex-1 p-2 rounded-lg flex items-center justify-center transition-all ${
+                      classLeaderWa ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs hover:scale-105' : 'bg-muted/10 text-muted/40 cursor-not-allowed'
+                    }`}
+                    title={classLeaderWa ? `WhatsApp ${classLeaderName}` : 'WhatsApp not available'}
+                  >
+                    <MessageCircle size={13} />
+                  </a>
+
+                  <a
+                    href={classLeaderPhone ? `sms:${classLeaderPhone}?body=${encodeURIComponent(`Hello ${classLeaderName}, I am ${user?.name || 'a student'} (${user?.student_id || ''}) from ${data.className}.`)}` : '#'}
+                    onClick={(e) => { if (!classLeaderPhone) e.preventDefault() }}
+                    className={`flex-1 p-2 rounded-lg flex items-center justify-center transition-all ${
+                      classLeaderPhone ? 'bg-sky-500 hover:bg-sky-600 text-white shadow-2xs hover:scale-105' : 'bg-muted/10 text-muted/40 cursor-not-allowed'
+                    }`}
+                    title={classLeaderPhone ? `SMS ${classLeaderName}` : 'SMS not available'}
+                  >
+                    <Smartphone size={13} />
+                  </a>
+
+                  <a
+                    href={`mailto:${classLeaderEmail}?subject=${encodeURIComponent(`Academic Inquiry from ${user?.name || 'Student'} (${user?.student_id || ''})`)}`}
+                    className="flex-1 p-2 rounded-lg flex items-center justify-center bg-purple-600 hover:bg-purple-700 text-white shadow-2xs transition-all hover:scale-105 cursor-pointer"
+                    title={`Email ${classLeaderName}`}
+                  >
+                    <Mail size={13} />
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (classLeader) openQuickTextModal(classLeader)
+                    }}
+                    className="flex-1 p-2 rounded-lg flex items-center justify-center bg-slate-800 hover:bg-slate-900 text-white shadow-2xs transition-all hover:scale-105 cursor-pointer"
+                    title={`Confidential Chat with ${classLeaderName}`}
+                  >
+                    <Lock size={13} className="text-amber-400" />
+                  </button>
+                </div>
+              </div>
+            )
+          })()}
+
+          {/* Faculty Manager */}
+          {(() => {
+            const facultyLeaderName = data.facultyFinanceManager?.name || data.facultyDetails?.dean_name || (data.facultyName ? `${data.facultyName} Dean's Office` : 'Faculty Office')
+            const facultyLeaderPhone = data.facultyFinanceManager?.phone || data.facultyDetails?.contact_phone || null
+            const facultyLeaderWa = facultyLeaderPhone ? formatWhatsAppNumber(facultyLeaderPhone) : ''
+            const facultyLeaderEmail = data.facultyDetails?.contact_email || (data.facultyFinanceManager?.student_id ? `${data.facultyFinanceManager.student_id}@classbank.local` : 'dean@classbank.local')
+
+            return (
+              <div className="p-3 rounded-xl bg-bg-elevated/40 border border-border/40 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[10px] uppercase font-bold text-[#1176BC] dark:text-[#25A8E0] tracking-wider block flex items-center gap-1">
+                      <Building2 size={10} /> Faculty Manager
+                    </span>
+                    <p className="text-xs font-bold text-text truncate mt-0.5">
+                      {facultyLeaderName}
+                    </p>
+                  </div>
+                  {facultyLeaderPhone && (
+                    <span className="text-[11px] font-mono text-muted font-semibold shrink-0">
+                      {facultyLeaderPhone}
+                    </span>
+                  )}
+                </div>
+
+                {/* 5 Attractive Quick Icons */}
+                <div className="flex items-center gap-1.5 pt-0.5">
+                  <a
+                    href={facultyLeaderPhone ? `tel:${facultyLeaderPhone}` : '#'}
+                    onClick={(e) => { if (!facultyLeaderPhone) e.preventDefault() }}
+                    className={`flex-1 p-2 rounded-lg flex items-center justify-center transition-all ${
+                      facultyLeaderPhone ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-2xs hover:scale-105' : 'bg-muted/10 text-muted/40 cursor-not-allowed'
+                    }`}
+                    title={facultyLeaderPhone ? `Call ${facultyLeaderName}` : 'Phone not listed'}
+                  >
+                    <PhoneCall size={13} />
+                  </a>
+
+                  <a
+                    href={facultyLeaderWa ? `https://wa.me/${facultyLeaderWa}?text=${encodeURIComponent(`Hello ${facultyLeaderName}, I am ${user?.name || 'a student'} (${user?.student_id || ''}) from ${data.className}.`)}` : '#'}
+                    target={facultyLeaderWa ? '_blank' : undefined}
+                    rel="noopener noreferrer"
+                    onClick={(e) => { if (!facultyLeaderWa) e.preventDefault() }}
+                    className={`flex-1 p-2 rounded-lg flex items-center justify-center transition-all ${
+                      facultyLeaderWa ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs hover:scale-105' : 'bg-muted/10 text-muted/40 cursor-not-allowed'
+                    }`}
+                    title={facultyLeaderWa ? `WhatsApp ${facultyLeaderName}` : 'WhatsApp not available'}
+                  >
+                    <MessageCircle size={13} />
+                  </a>
+
+                  <a
+                    href={facultyLeaderPhone ? `sms:${facultyLeaderPhone}?body=${encodeURIComponent(`Hello ${facultyLeaderName}, I am ${user?.name || 'a student'} (${user?.student_id || ''}) from ${data.className}.`)}` : '#'}
+                    onClick={(e) => { if (!facultyLeaderPhone) e.preventDefault() }}
+                    className={`flex-1 p-2 rounded-lg flex items-center justify-center transition-all ${
+                      facultyLeaderPhone ? 'bg-sky-500 hover:bg-sky-600 text-white shadow-2xs hover:scale-105' : 'bg-muted/10 text-muted/40 cursor-not-allowed'
+                    }`}
+                    title={facultyLeaderPhone ? `SMS ${facultyLeaderName}` : 'SMS not available'}
+                  >
+                    <Smartphone size={13} />
+                  </a>
+
+                  <a
+                    href={`mailto:${facultyLeaderEmail}?subject=${encodeURIComponent(`Academic Inquiry from ${user?.name || 'Student'} (${user?.student_id || ''})`)}`}
+                    className="flex-1 p-2 rounded-lg flex items-center justify-center bg-purple-600 hover:bg-purple-700 text-white shadow-2xs transition-all hover:scale-105 cursor-pointer"
+                    title={`Email ${facultyLeaderName}`}
+                  >
+                    <Mail size={13} />
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (data.facultyFinanceManager) {
+                        openQuickTextModal({
+                          id: data.facultyFinanceManager.id || `ffm_${data.facultyFinanceManager.name}`,
+                          name: data.facultyFinanceManager.name,
+                          phone: data.facultyFinanceManager.phone || null,
+                          role: 'faculty_finance_manager',
+                          student_id: data.facultyFinanceManager.student_id || '',
+                          isAssignedClassAdmin: false,
+                        })
+                      }
+                    }}
+                    className="flex-1 p-2 rounded-lg flex items-center justify-center bg-slate-800 hover:bg-slate-900 text-white shadow-2xs transition-all hover:scale-105 cursor-pointer"
+                    title={`Confidential Chat with ${facultyLeaderName}`}
+                  >
+                    <Lock size={13} className="text-amber-400" />
+                  </button>
+                </div>
+              </div>
+            )
+          })()}
+        </div>
+      </Card>
+
+      {/* 2.3 FACULTY FACILITIES & UTILITIES */}
+      {data.facultyUtilities && data.facultyUtilities.length > 0 && (
+        <Card className="rounded-2xl border-[#9FBBDE]/40 dark:border-[#203854] bg-[#FFFFFF] dark:bg-[#102033] p-4 sm:p-5 shadow-xs">
+          <div className="flex items-center justify-between border-b border-[#ECECEC] dark:border-[#203854] pb-3 mb-3">
+            <div className="flex items-center gap-2">
+              <Building2 size={18} className="text-[#1176BC] dark:text-[#25A8E0]" />
+              <h3 className="text-sm font-bold text-[#0B1A2B] dark:text-[#FFFFFF]">
+                Faculty Facilities &amp; Utilities
+              </h3>
+            </div>
+            <span className="text-[11px] font-semibold text-[#1176BC] dark:text-[#25A8E0] bg-[#9FBBDE]/20 px-2 py-0.5 rounded-full">
+              {data.facultyName || 'Campus Resources'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {data.facultyUtilities.map((u: any) => (
+              <div key={u.id} className="p-3 rounded-xl bg-bg-elevated/40 border border-border/40 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-text truncate">{u.name}</span>
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full uppercase ${
+                      u.status === 'operational'
+                        ? 'bg-success/10 text-success'
+                        : u.status === 'maintenance'
+                        ? 'bg-amber-500/10 text-amber-600'
+                        : 'bg-muted/10 text-muted'
+                    }`}
+                  >
+                    {u.status}
+                  </span>
+                </div>
+                {u.location && (
+                  <p className="text-[11px] text-muted flex items-center gap-1">
+                    📍 {u.location}
+                  </p>
+                )}
+                {u.operating_hours && (
+                  <p className="text-[11px] text-muted flex items-center gap-1">
+                    🕒 {u.operating_hours}
+                  </p>
+                )}
+                {u.description && (
+                  <p className="text-[11px] text-text/80 line-clamp-2 mt-1">
+                    {u.description}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {/* 2.5. ACADEMIC LEADERSHIP & DIRECT CONTACT DIRECTORY (Faculty Manager + Class Admin) */}
+      <div className="space-y-4">
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-2">
-            <div className="size-7 rounded-lg bg-[#1176BC] text-[#FFFFFF] flex items-center justify-center shadow-2xs">
-              <PhoneCall size={14} />
+            <div className="size-8 rounded-xl bg-gradient-to-br from-[#1176BC] to-[#25A8E0] text-[#FFFFFF] flex items-center justify-center shadow-sm">
+              <PhoneCall size={16} />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#0B1A2B] dark:text-[#FFFFFF] leading-tight">
-                Your Class Admin &amp; Support
+              <h2 className="text-base sm:text-lg font-bold text-[#0B1A2B] dark:text-[#FFFFFF] leading-tight">
+                Academic Leadership &amp; Support Directory
               </h2>
               <p className="text-[11px] text-[#52677D] dark:text-[#C6CACB]">
-                Call, SMS, or send a 100% confidential private message directly to your class leader
+                Call, WhatsApp, SMS, or send confidential messages directly to your Faculty Manager and Class Admin
               </p>
             </div>
           </div>
-          {visibleClassAdmins.length > 0 && (
-            <span className="text-xs font-bold text-[#1176BC] dark:text-[#25A8E0] bg-[#9FBBDE]/25 dark:bg-[#172D47] border border-[#9FBBDE]/50 dark:border-[#203854] px-2.5 py-0.5 rounded-full">
-              {visibleClassAdmins.length} Class {visibleClassAdmins.length === 1 ? 'Admin' : 'Admins'}
-            </span>
-          )}
         </div>
 
-        {leadersLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Skeleton className="h-32 rounded-2xl" />
-            <Skeleton className="h-32 rounded-2xl" />
+        {/* 2.5.A FACULTY LEADERSHIP CARD */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between px-0.5">
+            <span className="text-xs font-bold text-[#1176BC] dark:text-[#25A8E0] uppercase tracking-wider flex items-center gap-1.5">
+              <Building2 size={13} /> Faculty Leadership ({data.facultyName || 'Faculty'})
+            </span>
           </div>
-        ) : visibleClassAdmins.length === 0 ? (
-          <Card className="rounded-2xl border-[#ECECEC] dark:border-[#203854]">
-            <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-1">
-                <p className="text-sm font-bold text-[#0B1A2B] dark:text-[#FFFFFF]">
-                  Need help from your Class Admin?
-                </p>
-                <p className="text-xs text-[#2F465E] dark:text-[#C6CACB]">
-                  Your class leader contact is being updated. You can also write a note in Class Discussion below.
-                </p>
-              </div>
-              <a
-                href="#class-discussion"
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#1176BC] to-[#25A8E0] text-[#FFFFFF] text-xs font-bold shadow-sm shrink-0"
-              >
-                <MessageSquareText size={14} />
-                <span>Class Discussion</span>
-              </a>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {visibleClassAdmins.map((leader) => {
-              const waDigits = leader.phone ? formatWhatsAppNumber(leader.phone) : ''
-              const prefilledText = `Hello ${leader.name}, I am ${user?.name || 'a student'} (${user?.student_id || ''}) from ${data.className}.`
 
-              return (
-                <Card
-                  key={leader.id}
-                  className="rounded-2xl overflow-hidden transition-all shadow-xs border-[#9FBBDE] dark:border-[#25A8E0]/50 bg-[#FFFFFF] dark:bg-[#102033]"
-                >
-                  <div className="h-1 w-full bg-gradient-to-r from-[#1176BC] to-[#25A8E0]" />
-                  <CardContent className="p-4 sm:p-5 space-y-4">
-                    <div className="flex items-start gap-3.5">
-                      <div className="size-12 rounded-2xl bg-gradient-to-br from-[#1176BC] to-[#25A8E0] flex items-center justify-center shrink-0 text-[#FFFFFF] font-bold text-lg shadow-sm">
-                        {leader.name.charAt(0).toUpperCase()}
-                      </div>
+          <Card className="rounded-2xl overflow-hidden transition-all shadow-xs border-[#9FBBDE] dark:border-[#25A8E0]/50 bg-[#FFFFFF] dark:bg-[#102033]">
+            <div className="h-1 w-full bg-gradient-to-r from-[#1176BC] via-[#25A8E0] to-[#1176BC]" />
+            <CardContent className="p-4 sm:p-5 space-y-4">
+              <div className="flex items-start gap-3.5">
+                <div className="size-13 rounded-2xl bg-gradient-to-br from-[#1176BC] to-[#25A8E0] flex items-center justify-center shrink-0 text-[#FFFFFF] font-bold text-xl shadow-sm">
+                  {data.facultyFinanceManager?.name
+                    ? data.facultyFinanceManager.name.charAt(0).toUpperCase()
+                    : '🏛️'}
+                </div>
 
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-sm sm:text-base font-bold text-[#0B1A2B] dark:text-[#FFFFFF] truncate">
-                            {leader.name}
-                          </h3>
-                        </div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border bg-[#9FBBDE]/25 dark:bg-[#172D47] text-[#1176BC] dark:text-[#25A8E0] border-[#9FBBDE]/60 dark:border-[#25A8E0]/40">
-                            <Shield size={10} />
-                            Class Admin
-                          </span>
-                          {leader.phone && (
-                            <span className="text-xs font-mono font-semibold text-[#2F465E] dark:text-[#DCE8F5]">
-                              {leader.phone}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                <div className="flex-1 min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm sm:text-base font-bold text-[#0B1A2B] dark:text-[#FFFFFF] truncate">
+                      {data.facultyFinanceManager?.name || data.facultyDetails?.dean_name || (data.facultyName ? `${data.facultyName} Dean's Office` : 'Faculty Manager')}
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap text-xs">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border bg-blue-50 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border-blue-500/20">
+                      <UserCheck size={11} /> Faculty Manager
+                    </span>
+                    {data.facultyName && (
+                      <span className="text-xs text-muted font-medium">
+                        · {data.facultyName}
+                      </span>
+                    )}
+                  </div>
+
+                  {(data.facultyFinanceManager?.phone || data.facultyDetails?.contact_phone) && (
+                    <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-[#1176BC] dark:text-[#25A8E0] pt-0.5">
+                      <Phone size={12} />
+                      <span>{data.facultyFinanceManager?.phone || data.facultyDetails?.contact_phone}</span>
                     </div>
+                  )}
 
-                    {/* Action Row: Call + SMS Text + WhatsApp + Private Message */}
-                    <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#ECECEC] dark:border-[#203854]">
-                      {leader.phone && (
-                        <>
-                          <a
-                            href={`tel:${leader.phone}`}
-                            className="flex-1 min-w-[90px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#1176BC] hover:bg-[#0D5E97] text-[#FFFFFF] text-xs font-bold transition-colors shadow-2xs"
-                            title={`Call ${leader.name}`}
-                          >
-                            <Phone size={13} />
-                            <span>Call</span>
-                          </a>
+                  {data.facultyDetails?.office_location && (
+                    <p className="text-[11px] text-muted flex items-center gap-1 pt-0.5">
+                      <MapPin size={11} className="text-[#1176BC] shrink-0" />
+                      <span>{data.facultyDetails.office_location}</span>
+                    </p>
+                  )}
 
-                          <a
-                            href={`sms:${leader.phone}?body=${encodeURIComponent(prefilledText)}`}
-                            className="flex-1 min-w-[95px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#25A8E0] hover:bg-[#1D96CA] text-[#FFFFFF] text-xs font-bold transition-colors shadow-2xs"
-                            title={`Send SMS text to ${leader.name}`}
-                          >
-                            <MessageSquareText size={13} />
-                            <span>SMS Text</span>
-                          </a>
+                  {data.facultyDetails?.contact_email && (
+                    <p className="text-[11px] text-muted flex items-center gap-1">
+                      <Mail size={11} className="text-[#1176BC] shrink-0" />
+                      <a href={`mailto:${data.facultyDetails.contact_email}`} className="hover:underline">
+                        {data.facultyDetails.contact_email}
+                      </a>
+                    </p>
+                  )}
+                </div>
+              </div>
 
-                          {waDigits && (
-                            <a
-                              href={`https://wa.me/${waDigits}?text=${encodeURIComponent(prefilledText)}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#ECECEC] dark:bg-[#172D47] hover:bg-[#9FBBDE]/30 dark:hover:bg-[#214568] border border-[#C6CACB] dark:border-[#203854] text-[#0B1A2B] dark:text-[#FFFFFF] text-xs font-bold transition-colors"
-                              title={`Message ${leader.name} on WhatsApp`}
-                            >
-                              <MessageSquare size={13} className="text-[#0C9B5E] dark:text-[#22C55E]" />
-                              <span>WhatsApp</span>
-                            </a>
-                          )}
-                        </>
-                      )}
-
+              {/* Action Buttons for Faculty Manager — 5-Icon Attractive Toolbar */}
+              {(() => {
+                const fmPhone = data.facultyFinanceManager?.phone || data.facultyDetails?.contact_phone || null
+                const fmWa = fmPhone ? formatWhatsAppNumber(fmPhone) : ''
+                const fmName = data.facultyFinanceManager?.name || data.facultyDetails?.dean_name || 'Faculty Manager'
+                const fmEmail = data.facultyDetails?.contact_email || (data.facultyFinanceManager?.student_id ? `${data.facultyFinanceManager.student_id}@classbank.local` : 'faculty@classbank.local')
+                const fmPrefilledText = `Hello ${fmName}, I am ${user?.name || 'a student'} (${user?.student_id || ''}) enrolled in ${data.className} under ${data.facultyName || 'your faculty'}.`
+                return (
+                  <div className="border-t border-[#ECECEC] dark:border-[#203854] pt-2">
+                    <p className="text-[10px] uppercase font-semibold text-muted tracking-wider mb-1.5">Quick Connect</p>
+                    <div className="flex items-center gap-2">
+                      {/* 1 — Call (Royal Blue) */}
+                      <a
+                        href={fmPhone ? `tel:${fmPhone}` : '#'}
+                        onClick={(e) => { if (!fmPhone) e.preventDefault() }}
+                        className={`flex-1 flex flex-col items-center gap-0.5 py-2 rounded-xl transition-all ${fmPhone ? 'bg-gradient-to-b from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white shadow-sm hover:scale-105 cursor-pointer' : 'bg-muted/10 text-muted/40 cursor-not-allowed'}`}
+                        title={fmPhone ? `Call ${fmName}` : 'Phone not registered'}
+                      >
+                        <PhoneCall size={16} />
+                        <span className="text-[9px] font-bold leading-none">Call</span>
+                      </a>
+                      {/* 2 — WhatsApp (Emerald) */}
+                      <a
+                        href={fmWa ? `https://wa.me/${fmWa}?text=${encodeURIComponent(fmPrefilledText)}` : '#'}
+                        target={fmWa ? '_blank' : undefined}
+                        rel="noopener noreferrer"
+                        onClick={(e) => { if (!fmWa) e.preventDefault() }}
+                        className={`flex-1 flex flex-col items-center gap-0.5 py-2 rounded-xl transition-all ${fmWa ? 'bg-gradient-to-b from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 text-white shadow-sm hover:scale-105 cursor-pointer' : 'bg-muted/10 text-muted/40 cursor-not-allowed'}`}
+                        title={fmWa ? `WhatsApp ${fmName}` : 'WhatsApp not available'}
+                      >
+                        <MessageCircle size={16} />
+                        <span className="text-[9px] font-bold leading-none">WhatsApp</span>
+                      </a>
+                      {/* 3 — SMS (Cyan Sky) */}
+                      <a
+                        href={fmPhone ? `sms:${fmPhone}?body=${encodeURIComponent(fmPrefilledText)}` : '#'}
+                        onClick={(e) => { if (!fmPhone) e.preventDefault() }}
+                        className={`flex-1 flex flex-col items-center gap-0.5 py-2 rounded-xl transition-all ${fmPhone ? 'bg-gradient-to-b from-sky-500 to-sky-600 hover:from-sky-600 hover:to-sky-700 text-white shadow-sm hover:scale-105 cursor-pointer' : 'bg-muted/10 text-muted/40 cursor-not-allowed'}`}
+                        title={fmPhone ? `SMS ${fmName}` : 'SMS not available'}
+                      >
+                        <Smartphone size={16} />
+                        <span className="text-[9px] font-bold leading-none">SMS</span>
+                      </a>
+                      {/* 4 — Email (Purple-Violet) */}
+                      <a
+                        href={`mailto:${fmEmail}?subject=${encodeURIComponent(`Academic Inquiry from ${user?.name || 'Student'} (${user?.student_id || ''})`)}`}
+                        className="flex-1 flex flex-col items-center gap-0.5 py-2 rounded-xl bg-gradient-to-b from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white shadow-sm transition-all hover:scale-105 cursor-pointer"
+                        title={`Email ${fmName}`}
+                      >
+                        <Mail size={16} />
+                        <span className="text-[9px] font-bold leading-none">Email</span>
+                      </a>
+                      {/* 5 — Private Chat (Slate-Indigo + Gold Lock) */}
                       <button
                         type="button"
-                        onClick={() => openQuickTextModal(leader)}
-                        className={`${
-                          leader.phone ? '' : 'w-full'
-                        } inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#1176BC]/35 dark:border-[#25A8E0]/45 bg-[#FFFFFF] dark:bg-[#102033] hover:bg-[#9FBBDE]/20 dark:hover:bg-[#172D47] text-[#1176BC] dark:text-[#25A8E0] text-xs font-bold transition-colors cursor-pointer`}
-                        title={`Send private confidential message to ${leader.name}`}
+                        onClick={() => {
+                          if (data.facultyFinanceManager) {
+                            openQuickTextModal({
+                              id: data.facultyFinanceManager.id || `ffm_${data.facultyFinanceManager.name}`,
+                              name: data.facultyFinanceManager.name,
+                              phone: data.facultyFinanceManager.phone || null,
+                              role: data.facultyFinanceManager.role || 'faculty_finance_manager',
+                              student_id: data.facultyFinanceManager.student_id || '',
+                              isAssignedClassAdmin: false,
+                            })
+                          }
+                        }}
+                        className="flex-1 flex flex-col items-center gap-0.5 py-2 rounded-xl bg-gradient-to-b from-slate-800 to-slate-900 hover:from-slate-900 hover:to-slate-950 text-white shadow-sm transition-all hover:scale-105 cursor-pointer"
+                        title={`Confidential Chat with ${fmName}`}
                       >
-                        <Lock size={12} className="text-[#1176BC] dark:text-[#25A8E0]" />
-                        <span>Private Message</span>
-                        {privateDms.filter((m) => m.sender_id === leader.id && m.category === `dm:${userId}` && !readNotifIds.has(m.id)).length > 0 && (
-                          <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-[#1176BC] text-[#FFFFFF] text-[10px]">
-                            {
-                              privateDms.filter(
-                                (m) => m.sender_id === leader.id && m.category === `dm:${userId}` && !readNotifIds.has(m.id)
-                              ).length
-                            }
-                          </span>
-                        )}
+                        <Lock size={16} className="text-amber-400" />
+                        <span className="text-[9px] font-bold leading-none">Private</span>
                       </button>
                     </div>
-                  </CardContent>
-                </Card>
-              )
-            })}
+                  </div>
+                )
+              })()}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* 2.5.B CLASS LEADERSHIP (Class Admins & Class Finance Manager) */}
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center justify-between px-0.5">
+            <span className="text-xs font-bold text-[#1176BC] dark:text-[#25A8E0] uppercase tracking-wider flex items-center gap-1.5">
+              <Shield size={13} /> Class Leadership ({data.className})
+            </span>
+            {allClassLeaders.length > 0 && (
+              <span className="text-xs font-bold text-[#1176BC] dark:text-[#25A8E0] bg-[#9FBBDE]/25 dark:bg-[#172D47] border border-[#9FBBDE]/50 dark:border-[#203854] px-2.5 py-0.5 rounded-full">
+                {allClassLeaders.length} Class {allClassLeaders.length === 1 ? 'Leader' : 'Leaders'}
+              </span>
+            )}
           </div>
-        )}
+
+          {leadersLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Skeleton className="h-32 rounded-2xl" />
+              <Skeleton className="h-32 rounded-2xl" />
+            </div>
+          ) : allClassLeaders.length === 0 ? (
+            <Card className="rounded-2xl border-[#ECECEC] dark:border-[#203854]">
+              <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-[#0B1A2B] dark:text-[#FFFFFF]">
+                    Need help from your Class Admin?
+                  </p>
+                  <p className="text-xs text-[#2F465E] dark:text-[#C6CACB]">
+                    Your class leadership contact is being updated. You can also write a note in Class Discussion below.
+                  </p>
+                </div>
+                <a
+                  href="#class-discussion"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#1176BC] to-[#25A8E0] text-[#FFFFFF] text-xs font-bold shadow-sm shrink-0"
+                >
+                  <MessageCircle size={14} />
+                  <span>Class Discussion</span>
+                </a>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {allClassLeaders.map((leader) => {
+                const waDigits = leader.phone ? formatWhatsAppNumber(leader.phone) : ''
+                const prefilledText = `Hello ${leader.name}, I am ${user?.name || 'a student'} (${user?.student_id || ''}) from ${data.className}.`
+
+                return (
+                  <Card
+                    key={leader.id}
+                    className="rounded-2xl overflow-hidden transition-all shadow-xs border-[#9FBBDE] dark:border-[#25A8E0]/50 bg-[#FFFFFF] dark:bg-[#102033]"
+                  >
+                    <div className="h-1 w-full bg-gradient-to-r from-[#1176BC] to-[#25A8E0]" />
+                    <CardContent className="p-4 sm:p-5 space-y-4">
+                      <div className="flex items-start gap-3.5">
+                        <div className="size-12 rounded-2xl bg-gradient-to-br from-[#1176BC] to-[#25A8E0] flex items-center justify-center shrink-0 text-[#FFFFFF] font-bold text-lg shadow-sm">
+                          {leader.name.charAt(0).toUpperCase()}
+                        </div>
+
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-sm sm:text-base font-bold text-[#0B1A2B] dark:text-[#FFFFFF] truncate">
+                              {leader.name}
+                            </h3>
+                          </div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border bg-[#9FBBDE]/25 dark:bg-[#172D47] text-[#1176BC] dark:text-[#25A8E0] border-[#9FBBDE]/60 dark:border-[#25A8E0]/40">
+                              <Shield size={10} />
+                              {leader.role === 'class_finance_manager' ? 'Class Finance Manager' : 'Class Admin'}
+                            </span>
+                            {leader.phone && (
+                              <span className="text-xs font-mono font-semibold text-[#2F465E] dark:text-[#DCE8F5]">
+                                {leader.phone}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Action Row — 5-Icon Attractive Connect Toolbar */}
+                      <div className="border-t border-[#ECECEC] dark:border-[#203854] pt-2">
+                        <p className="text-[10px] uppercase font-semibold text-muted tracking-wider mb-1.5">Quick Connect</p>
+                        <div className="flex items-center gap-2">
+                          {/* 1 — Call (Royal Blue) */}
+                          <a
+                            href={leader.phone ? `tel:${leader.phone}` : '#'}
+                            onClick={(e) => { if (!leader.phone) e.preventDefault() }}
+                            className={`flex-1 flex flex-col items-center gap-0.5 py-2 rounded-xl transition-all ${leader.phone ? 'bg-gradient-to-b from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white shadow-sm hover:scale-105 cursor-pointer' : 'bg-muted/10 text-muted/40 cursor-not-allowed'}`}
+                            title={leader.phone ? `Call ${leader.name}` : 'Phone not listed'}
+                          >
+                            <PhoneCall size={16} />
+                            <span className="text-[9px] font-bold leading-none">Call</span>
+                          </a>
+                          {/* 2 — WhatsApp (Emerald) */}
+                          <a
+                            href={waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(prefilledText)}` : '#'}
+                            target={waDigits ? '_blank' : undefined}
+                            rel="noopener noreferrer"
+                            onClick={(e) => { if (!waDigits) e.preventDefault() }}
+                            className={`flex-1 flex flex-col items-center gap-0.5 py-2 rounded-xl transition-all ${waDigits ? 'bg-gradient-to-b from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 text-white shadow-sm hover:scale-105 cursor-pointer' : 'bg-muted/10 text-muted/40 cursor-not-allowed'}`}
+                            title={waDigits ? `WhatsApp ${leader.name}` : 'WhatsApp not available'}
+                          >
+                            <MessageCircle size={16} />
+                            <span className="text-[9px] font-bold leading-none">WhatsApp</span>
+                          </a>
+                          {/* 3 — SMS (Cyan Sky) */}
+                          <a
+                            href={leader.phone ? `sms:${leader.phone}?body=${encodeURIComponent(prefilledText)}` : '#'}
+                            onClick={(e) => { if (!leader.phone) e.preventDefault() }}
+                            className={`flex-1 flex flex-col items-center gap-0.5 py-2 rounded-xl transition-all ${leader.phone ? 'bg-gradient-to-b from-sky-500 to-sky-600 hover:from-sky-600 hover:to-sky-700 text-white shadow-sm hover:scale-105 cursor-pointer' : 'bg-muted/10 text-muted/40 cursor-not-allowed'}`}
+                            title={leader.phone ? `SMS ${leader.name}` : 'SMS not available'}
+                          >
+                            <Smartphone size={16} />
+                            <span className="text-[9px] font-bold leading-none">SMS</span>
+                          </a>
+                          {/* 4 — Email (Purple-Violet) */}
+                          <a
+                            href={`mailto:${leader.student_id ? `${leader.student_id}@classbank.local` : 'admin@classbank.local'}?subject=${encodeURIComponent(`Academic Inquiry from ${user?.name || 'Student'} (${user?.student_id || ''})`)}`}
+                            className="flex-1 flex flex-col items-center gap-0.5 py-2 rounded-xl bg-gradient-to-b from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white shadow-sm transition-all hover:scale-105 cursor-pointer"
+                            title={`Email ${leader.name}`}
+                          >
+                            <Mail size={16} />
+                            <span className="text-[9px] font-bold leading-none">Email</span>
+                          </a>
+                          {/* 5 — Private Chat (Slate-Indigo + Gold Lock badge) */}
+                          <button
+                            type="button"
+                            onClick={() => openQuickTextModal(leader)}
+                            className="relative flex-1 flex flex-col items-center gap-0.5 py-2 rounded-xl bg-gradient-to-b from-slate-800 to-slate-900 hover:from-slate-900 hover:to-slate-950 text-white shadow-sm transition-all hover:scale-105 cursor-pointer"
+                            title={`Confidential Chat with ${leader.name}`}
+                          >
+                            <Lock size={16} className="text-amber-400" />
+                            <span className="text-[9px] font-bold leading-none">Private</span>
+                            {privateDms.filter((m) => m.sender_id === leader.id && m.category === `dm:${userId}` && !readNotifIds.has(m.id)).length > 0 && (
+                              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center">
+                                {privateDms.filter((m) => m.sender_id === leader.id && m.category === `dm:${userId}` && !readNotifIds.has(m.id)).length}
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )
+              })}
+            </div>
+          )}
+        </div>
 
         {/* MY CONFIDENTIAL 1-ON-1 PRIVATE CONVERSATION HISTORY (with Admin Replies!) */}
         {(privateDms.length > 0 || dmsLoading) && (
@@ -1171,11 +1645,19 @@ export function StudentDashboardView({ userId, classId }: StudentDashboardViewPr
                     {textTarget.name}
                   </p>
                   <span className="text-[10px] font-bold text-[#1176BC] dark:text-[#25A8E0] bg-[#FFFFFF] dark:bg-[#172D47] px-1.5 py-0.2 rounded">
-                    Class Admin
+                    {textTarget.role === 'faculty_finance_manager'
+                      ? 'Faculty Manager'
+                      : textTarget.role === 'class_finance_manager'
+                      ? 'Class Finance Manager'
+                      : 'Class Admin'}
                   </span>
                 </div>
                 <p className="text-[11px] text-[#52677D] dark:text-[#C6CACB]">
-                  {textTarget.phone ? `Phone: ${textTarget.phone}` : 'Assigned Class Administrator'}
+                  {textTarget.phone
+                    ? `Phone: ${textTarget.phone}`
+                    : textTarget.role === 'faculty_finance_manager'
+                    ? 'Assigned Faculty Administrator'
+                    : 'Assigned Class Administrator'}
                 </p>
               </div>
               {textTarget.phone && (
@@ -1218,7 +1700,15 @@ export function StudentDashboardView({ userId, classId }: StudentDashboardViewPr
                         }`}
                       >
                         <span className="font-bold">
-                          {isMine ? 'You' : `${textTarget.name} (Class Admin)`}
+                          {isMine
+                            ? 'You'
+                            : `${textTarget.name} (${
+                                textTarget.role === 'faculty_finance_manager'
+                                  ? 'Faculty Manager'
+                                  : textTarget.role === 'class_finance_manager'
+                                  ? 'Class Finance Manager'
+                                  : 'Class Admin'
+                              })`}
                         </span>
                         <span>{formatDate(m.created_at)}</span>
                       </div>

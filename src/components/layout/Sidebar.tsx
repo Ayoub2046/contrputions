@@ -15,6 +15,9 @@ import {
   Moon,
   Trash2,
   MessageSquare,
+  Building2,
+  BookOpen,
+  BarChart3,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { useTheme } from '../../hooks/useTheme'
@@ -33,6 +36,7 @@ const navItems: Record<UserRole, { to: string; icon: any; key: string }[]> = {
     { to: '/dashboard', icon: LayoutDashboard, key: 'dashboard' },
     { to: '/admins', icon: Shield, key: 'admins' },
     { to: '/admin-contacts', icon: MessageSquare, key: 'adminContacts' },
+    { to: '/faculties', icon: Building2, key: 'faculties' },
     { to: '/classes', icon: Users, key: 'classes' },
     { to: '/students', icon: Users, key: 'students' },
     { to: '/contributions', icon: Wallet, key: 'contributions' },
@@ -53,11 +57,24 @@ const navItems: Record<UserRole, { to: string; icon: any; key: string }[]> = {
   ],
   finance_manager: [
     { to: '/dashboard', icon: LayoutDashboard, key: 'dashboard' },
+    { to: '/faculties', icon: Building2, key: 'faculties' },
     { to: '/classes', icon: Users, key: 'classes' },
     { to: '/students', icon: Users, key: 'students' },
     { to: '/contributions', icon: Wallet, key: 'contributions' },
     { to: '/expenses', icon: Receipt, key: 'expenses' },
     { to: '/reports', icon: FileText, key: 'reports' },
+    { to: '/admin-contacts', icon: MessageSquare, key: 'adminContacts' },
+  ],
+  faculty_finance_manager: [
+    { to: '/dashboard', icon: LayoutDashboard, key: 'dashboard' },
+    { to: '/faculty-finance', icon: Building2, key: 'facultyFinance' },
+    { to: '/reports', icon: BarChart3, key: 'reports' },
+    { to: '/admin-contacts', icon: MessageSquare, key: 'adminContacts' },
+  ],
+  class_finance_manager: [
+    { to: '/dashboard', icon: LayoutDashboard, key: 'dashboard' },
+    { to: '/class-finance', icon: BookOpen, key: 'classFinance' },
+    { to: '/reports', icon: BarChart3, key: 'reports' },
     { to: '/admin-contacts', icon: MessageSquare, key: 'adminContacts' },
   ],
   student: [

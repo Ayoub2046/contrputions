@@ -18,6 +18,15 @@ export interface StudentDashboardData {
   className: string
   totalStudents: number
   totalPaidStudents: number
+  facultyId?: string | null
+  departmentId?: string | null
+  facultyName: string | null
+  departmentName: string | null
+  batch: string | null
+  classFinanceManager: { id?: string; name: string; phone?: string | null; student_id?: string; role?: string } | null
+  facultyFinanceManager: { id?: string; name: string; phone?: string | null; student_id?: string; role?: string } | null
+  facultyDetails?: { office_location?: string | null; contact_email?: string | null; contact_phone?: string | null; dean_name?: string | null } | null
+  facultyUtilities?: any[]
 }
 
 export function useStudentDashboard(userId?: string | null, classId?: string | null) {
@@ -56,7 +65,7 @@ export function useStudentDashboard(userId?: string | null, classId?: string | n
         .eq('class_id', classId),
       supabase
         .from('classes')
-        .select('name, contribution_target')
+        .select('name, contribution_target, batch, faculty_id, department_id')
         .eq('id', classId)
         .single(),
       supabase
@@ -65,16 +74,88 @@ export function useStudentDashboard(userId?: string | null, classId?: string | n
         .eq('student_id', userId)
         .eq('class_id', classId)
         .maybeSingle(),
+      supabase
+        .from('profiles')
+        .select('faculty_id, department_id')
+        .eq('id', userId)
+        .single(),
     ])
-      .then(([myContribRes, statusRes, expenseRes, classRes, customTargetRes]) => {
+      .then(async ([myContribRes, statusRes, expenseRes, classRes, customTargetRes, profileRes]) => {
         if (!active) return
-        clearTimeout(timeout)
 
         const contributions = (myContribRes?.data ?? []) as ContributionRow[]
         const studentStatuses = (statusRes?.data ?? []) as { student_id: string; total: number }[]
         const expenses = (expenseRes?.data ?? []) as { amount: number }[]
-        const classData = classRes?.data as { name: string; contribution_target: number } | null
+        const classData = classRes?.data as { name: string; contribution_target: number; batch?: string | null; faculty_id?: string | null; department_id?: string | null } | null
         const customTarget = (customTargetRes?.data as any)?.target_amount
+        const studentProfile = profileRes?.data as { faculty_id?: string | null; department_id?: string | null } | null
+
+        // Resolve faculty ID and department ID (from profile with fallback to class)
+        const facultyId = studentProfile?.faculty_id || classData?.faculty_id || null
+        const departmentId = studentProfile?.department_id || classData?.department_id || null
+
+        // Fetch Faculty Name, Department Name, Class Finance Manager, Faculty Finance Manager
+        let facultyName: string | null = null
+        let departmentName: string | null = null
+        let classFinanceManager: { id?: string; name: string; phone?: string | null; student_id?: string; role?: string } | null = null
+        let facultyFinanceManager: { id?: string; name: string; phone?: string | null; student_id?: string; role?: string } | null = null
+        let facultyDetails: { office_location?: string | null; contact_email?: string | null; contact_phone?: string | null; dean_name?: string | null } | null = null
+        let facultyUtilities: any[] = []
+
+        try {
+          if (facultyId) {
+            const { data: fac } = await supabase
+              .from('faculties')
+              .select('id, name, office_location, contact_email, contact_phone, dean_name')
+              .eq('id', facultyId)
+              .single()
+            if (fac) {
+              facultyName = fac.name
+              facultyDetails = {
+                office_location: fac.office_location,
+                contact_email: fac.contact_email,
+                contact_phone: fac.contact_phone,
+                dean_name: fac.dean_name,
+              }
+            }
+          }
+        } catch {}
+
+        try {
+          if (departmentId) {
+            const { data: dept } = await supabase.from('departments').select('name').eq('id', departmentId).single()
+            if (dept) departmentName = dept.name
+          }
+        } catch {}
+
+        try {
+          const { data: cfm } = await supabase.from('class_finance_managers').select('profile_id').eq('class_id', classId).maybeSingle()
+          if (cfm?.profile_id) {
+            const { data: cfmProfile } = await supabase.from('profiles').select('id, name, phone, student_id, role').eq('id', cfm.profile_id).single()
+            if (cfmProfile) classFinanceManager = cfmProfile
+          }
+        } catch {}
+
+        try {
+          if (facultyId) {
+            const { data: ffm } = await supabase.from('faculty_finance_managers').select('profile_id').eq('faculty_id', facultyId).maybeSingle()
+            if (ffm?.profile_id) {
+              const { data: ffmProfile } = await supabase.from('profiles').select('id, name, phone, student_id, role').eq('id', ffm.profile_id).single()
+              if (ffmProfile) facultyFinanceManager = ffmProfile
+            }
+          }
+        } catch {}
+
+        try {
+          if (facultyId) {
+            const { data: utils } = await supabase
+              .from('faculty_utilities')
+              .select('*')
+              .eq('faculty_id', facultyId)
+              .order('name')
+            if (utils) facultyUtilities = utils
+          }
+        } catch {}
 
         // Use custom per-student target if assigned, otherwise fallback to class default
         const target = customTarget != null ? Number(customTarget) : (classData?.contribution_target ?? 0)
@@ -85,6 +166,7 @@ export function useStudentDashboard(userId?: string | null, classId?: string | n
         const totalStudents = studentStatuses.length
         const totalPaidStudents = studentStatuses.filter((st) => target > 0 && Number(st.total) >= target).length
 
+        clearTimeout(timeout)
         setData({
           personalTotal,
           classTotal,
@@ -96,6 +178,15 @@ export function useStudentDashboard(userId?: string | null, classId?: string | n
           className: classData?.name || 'Class',
           totalStudents,
           totalPaidStudents,
+          facultyId,
+          departmentId,
+          facultyName,
+          departmentName,
+          batch: classData?.batch || null,
+          classFinanceManager,
+          facultyFinanceManager,
+          facultyDetails,
+          facultyUtilities,
         })
         setLoading(false)
       })

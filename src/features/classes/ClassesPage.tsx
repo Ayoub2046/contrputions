@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
@@ -12,10 +12,12 @@ import { StudentImport } from '../students/StudentImport'
 import { StudentForm } from '../students/StudentForm'
 import { ROLES } from '../../lib/constants'
 import { formatCurrency } from '../../lib/utils'
+import { supabase } from '../../lib/supabase'
+import type { Faculty, Department } from '../../lib/types'
 import {
   Plus, Pencil, Trash2, UserPlus, School, Calendar,
   TrendingUp, Users, Target, ChevronRight, GraduationCap,
-  Upload, DollarSign
+  Upload, DollarSign, Layers, CheckCircle2, AlertTriangle
 } from 'lucide-react'
 
 function formatDate(date: string) {
@@ -64,9 +66,26 @@ function ClassCard({
               <h3 className="font-bold text-base text-[#1a2332] dark:text-[#e8f0f8] truncate hover:text-[#1176BC] transition-colors">
                 {c.name}
               </h3>
-              <div className="flex items-center gap-1 text-xs text-[#9FBBDE] mt-0.5">
-                <Calendar size={11} />
-                <span>{formatDate(c.created_at)}</span>
+              <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                <span className="flex items-center gap-1 text-[11px] text-[#9FBBDE]">
+                  <Calendar size={11} />
+                  <span>{formatDate(c.created_at)}</span>
+                </span>
+                {c.batch && (
+                  <span className="text-[10px] font-semibold text-brand-600 dark:text-brand-400 bg-brand-500/10 px-1.5 py-0.5 rounded-md">
+                    {c.batch}
+                  </span>
+                )}
+                {c.faculty_name && (
+                  <span className="text-[10px] font-semibold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 px-1.5 py-0.5 rounded-md flex items-center gap-1">
+                    🏛️ {c.faculty_name}
+                  </span>
+                )}
+                {c.department_name && (
+                  <span className="text-[10px] font-semibold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/40 px-1.5 py-0.5 rounded-md flex items-center gap-1">
+                    📖 {c.department_name}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -241,11 +260,11 @@ export function ClassesPage() {
   const { t } = useTranslation()
   const { user, setActiveClassId } = useAuth()
   const navigate = useNavigate()
-  const { classes, loading, create, update, remove, refetch } = useClasses()
+  const { classes, loading, create, update, remove, assignClassToDepartment, refetch } = useClasses()
   const { create: createStudent, importCSV } = useStudents(null)
 
   const [showForm, setShowForm] = useState(false)
-  const [editClass, setEditClass] = useState<{ id: string; name: string; contribution_target?: number } | null>(null)
+  const [editClass, setEditClass] = useState<{ id: string; name: string; contribution_target?: number; faculty_id?: string | null; department_id?: string | null; batch?: string | null } | null>(null)
   const [assignTo, setAssignTo] = useState<{ id: string; name: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -253,6 +272,80 @@ export function ClassesPage() {
   // Direct Student Import & Add Modals in Classes Page
   const [targetClassForImport, setTargetClassForImport] = useState<ClassWithMetrics | null>(null)
   const [targetClassForAdd, setTargetClassForAdd] = useState<ClassWithMetrics | null>(null)
+
+  // Bulk Assign Faculty + Department
+  const [showBulkAssign, setShowBulkAssign] = useState(false)
+  const [bulkSelectedIds, setBulkSelectedIds] = useState<string[]>([])
+  const [bulkFacultyId, setBulkFacultyId] = useState('')
+  const [bulkDeptId, setBulkDeptId] = useState('')
+  const [bulkFaculties, setBulkFaculties] = useState<Faculty[]>([])
+  const [bulkDepts, setBulkDepts] = useState<Department[]>([])
+  const [bulkLoading, setBulkLoading] = useState(false)
+  const [bulkResult, setBulkResult] = useState<{ classesUpdated: number; studentsUpdated: number } | null>(null)
+  const [bulkError, setBulkError] = useState<string | null>(null)
+
+  async function openBulkAssign() {
+    setShowBulkAssign(true)
+    setBulkSelectedIds([])
+    setBulkFacultyId('')
+    setBulkDeptId('')
+    setBulkDepts([])
+    setBulkResult(null)
+    setBulkError(null)
+    const { data } = await supabase.from('faculties').select('*').eq('status', 'active').order('name')
+    setBulkFaculties(data ?? [])
+  }
+
+  useEffect(() => {
+    if (!bulkFacultyId) { setBulkDepts([]); setBulkDeptId(''); return }
+    supabase.from('departments').select('*').eq('faculty_id', bulkFacultyId).eq('status', 'active').order('name')
+      .then(({ data }) => setBulkDepts(data ?? []))
+    setBulkDeptId('')
+  }, [bulkFacultyId])
+
+  async function handleBulkAssign() {
+    if (bulkSelectedIds.length === 0 || !bulkFacultyId) return
+    setBulkLoading(true)
+    setBulkError(null)
+    let totalStudents = 0
+    let totalClasses = 0
+    let assignErr: string | null = null
+
+    for (const classId of bulkSelectedIds) {
+      const { error: clsErr } = await supabase
+        .from('classes')
+        .update({
+          faculty_id: bulkFacultyId,
+          department_id: bulkDeptId || null,
+        } as never)
+        .eq('id', classId)
+
+      if (clsErr) { assignErr = clsErr.message; break }
+
+      const { data: stuData, error: stuErr } = await supabase
+        .from('profiles')
+        .update({
+          faculty_id: bulkFacultyId,
+          department_id: bulkDeptId || null,
+        } as never)
+        .eq('class_id', classId)
+        .eq('role', 'student')
+        .select('id')
+
+      if (!stuErr && stuData) totalStudents += stuData.length
+      totalClasses++
+    }
+
+    setBulkLoading(false)
+
+    if (assignErr) {
+      setBulkError(assignErr)
+    } else {
+      setBulkResult({ classesUpdated: totalClasses, studentsUpdated: totalStudents })
+      setBulkSelectedIds([])
+      refetch()
+    }
+  }
 
   function handleSelectClass(c: ClassWithMetrics) {
     setActiveClassId(c.id)
@@ -322,8 +415,24 @@ export function ClassesPage() {
             <StudentForm
               classId={targetClassForAdd.id}
               classes={availableClassesForImport}
-              onSave={async (studentId, name, password, classId, phone) => {
-                const err = await createStudent(studentId, name, password || studentId, classId || targetClassForAdd.id, phone)
+              initial={{
+                id: '',
+                student_id: '',
+                name: '',
+                class_id: targetClassForAdd.id,
+                faculty_id: targetClassForAdd.faculty_id,
+                department_id: targetClassForAdd.department_id,
+              }}
+              onSave={async (studentId, name, password, classId, phone, facultyId, departmentId) => {
+                const err = await createStudent(
+                  studentId,
+                  name,
+                  password || studentId,
+                  classId || targetClassForAdd.id,
+                  phone,
+                  facultyId || targetClassForAdd.faculty_id || null,
+                  departmentId || targetClassForAdd.department_id || null
+                )
                 if (!err) {
                   setTargetClassForAdd(null)
                   refetch()
@@ -367,13 +476,22 @@ export function ClassesPage() {
           </div>
         </div>
 
-        <button
-          onClick={() => { setEditClass(null); setShowForm(true) }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#1176BC] to-[#25A8E0] text-white text-sm font-semibold shadow-sm hover:shadow-md hover:opacity-95 transition-all cursor-pointer active:scale-95"
-        >
-          <Plus size={16} />
-          {t('classes.superAdmin.new')}
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={openBulkAssign}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#1176BC] text-[#1176BC] dark:text-[#25A8E0] bg-white dark:bg-[#132033] text-sm font-semibold hover:bg-[#EAF4FB] dark:hover:bg-[#1176BC]/10 transition-all cursor-pointer active:scale-95"
+          >
+            <Layers size={15} />
+            Bulk Assign Faculty &amp; Dept
+          </button>
+          <button
+            onClick={() => { setEditClass(null); setShowForm(true) }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#1176BC] to-[#25A8E0] text-white text-sm font-semibold shadow-sm hover:shadow-md hover:opacity-95 transition-all cursor-pointer active:scale-95"
+          >
+            <Plus size={16} />
+            {t('classes.superAdmin.new')}
+          </button>
+        </div>
       </div>
 
       {/* Stats strip */}
@@ -456,7 +574,7 @@ export function ClassesPage() {
               key={c.id}
               c={c}
               canEdit={true}
-              onEdit={() => { setEditClass(c); setShowForm(true) }}
+              onEdit={() => { setEditClass({ id: c.id, name: c.name, contribution_target: c.contribution_target, faculty_id: c.faculty_id, department_id: c.department_id, batch: c.batch }); setShowForm(true) }}
               onAssign={() => setAssignTo({ id: c.id, name: c.name })}
               onDelete={() => setConfirmDelete(c.id)}
               onImportStudents={() => setTargetClassForImport(c)}
@@ -500,8 +618,24 @@ export function ClassesPage() {
           <StudentForm
             classId={targetClassForAdd.id}
             classes={availableClassesForImport}
-            onSave={async (studentId, name, password, classId, phone) => {
-              const err = await createStudent(studentId, name, password || studentId, classId || targetClassForAdd.id, phone)
+            initial={{
+              id: '',
+              student_id: '',
+              name: '',
+              class_id: targetClassForAdd.id,
+              faculty_id: targetClassForAdd.faculty_id,
+              department_id: targetClassForAdd.department_id,
+            }}
+            onSave={async (studentId, name, password, classId, phone, facultyId, departmentId) => {
+              const err = await createStudent(
+                studentId,
+                name,
+                password || studentId,
+                classId || targetClassForAdd.id,
+                phone,
+                facultyId || targetClassForAdd.faculty_id || null,
+                departmentId || targetClassForAdd.department_id || null
+              )
               if (!err) {
                 setTargetClassForAdd(null)
                 refetch()
@@ -521,10 +655,17 @@ export function ClassesPage() {
       >
         <ClassForm
           initial={editClass ?? undefined}
-          onSave={async (name, target) => {
-            const err = editClass
-              ? await update(editClass.id, name, target)
-              : await create(name, target)
+          onSave={async (name, target, facultyId, batch, departmentId) => {
+            let err: string | null = null
+            if (editClass) {
+              err = await update(editClass.id, name, target, facultyId, batch, departmentId)
+              // cascade department to enrolled students if department changed
+              if (!err && (departmentId !== undefined || facultyId !== undefined)) {
+                await assignClassToDepartment(editClass.id, departmentId ?? null, facultyId ?? null)
+              }
+            } else {
+              err = await create(name, target, facultyId, batch, departmentId)
+            }
             if (!err) { setShowForm(false); setEditClass(null) }
             return err
           }}
@@ -563,6 +704,184 @@ export function ClassesPage() {
             >
               <Trash2 size={15} /> Delete Class
             </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Bulk Assign Faculty & Department Modal */}
+      <Modal
+        open={showBulkAssign}
+        onClose={() => setShowBulkAssign(false)}
+        title="🏛️ Bulk Assign Faculty & Department"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-[#9FBBDE]">
+            Select multiple classes below to assign their <strong>Faculty</strong> and <strong>Department</strong> at once.
+            All students currently enrolled in the selected classes will automatically be updated with this academic affiliation.
+          </p>
+
+          {bulkResult && (
+            <div className="p-3 rounded-xl bg-success/10 border border-success/20 flex items-start gap-2 text-xs text-success font-medium">
+              <CheckCircle2 size={16} className="shrink-0 mt-0.5" />
+              <span>
+                Done! Assigned <strong>{bulkResult.classesUpdated}</strong> classes and updated{' '}
+                <strong>{bulkResult.studentsUpdated}</strong> students.
+              </span>
+            </div>
+          )}
+
+          {bulkError && (
+            <div className="p-3 rounded-xl bg-error/10 border border-error/20 flex items-start gap-2 text-xs text-error font-medium">
+              <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+              <span>{bulkError}</span>
+            </div>
+          )}
+
+          {/* Academic Selectors */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-bg-elevated/40 border border-border/50">
+            <div>
+              <label className="block text-xs font-semibold text-text mb-1">
+                Target Faculty <span className="text-error">*</span>
+              </label>
+              <select
+                value={bulkFacultyId}
+                onChange={(e) => setBulkFacultyId(e.target.value)}
+                className="block w-full rounded-btn border border-border bg-bg-card px-3 py-2 text-xs text-text focus:outline-none focus:ring-2 focus:ring-brand-600/30"
+              >
+                <option value="">-- Choose Faculty --</option>
+                {bulkFaculties.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    🏛️ {f.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-text mb-1">
+                Target Department <span className="text-muted font-normal">(Optional)</span>
+              </label>
+              <select
+                value={bulkDeptId}
+                onChange={(e) => setBulkDeptId(e.target.value)}
+                disabled={!bulkFacultyId || bulkDepts.length === 0}
+                className="block w-full rounded-btn border border-border bg-bg-card px-3 py-2 text-xs text-text focus:outline-none focus:ring-2 focus:ring-brand-600/30 disabled:opacity-50"
+              >
+                <option value="">-- No Department (Faculty Only) --</option>
+                {bulkDepts.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    📖 {d.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Classes Checklist Header */}
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-xs font-bold text-text uppercase tracking-wider">
+              Select Classes ({bulkSelectedIds.length} of {classes.length} selected)
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setBulkSelectedIds(classes.map((c) => c.id))}
+                className="text-xs text-brand-600 hover:underline font-semibold cursor-pointer"
+              >
+                Select All
+              </button>
+              <span className="text-muted text-xs">|</span>
+              <button
+                type="button"
+                onClick={() => setBulkSelectedIds([])}
+                className="text-xs text-muted hover:underline font-semibold cursor-pointer"
+              >
+                Deselect All
+              </button>
+            </div>
+          </div>
+
+          {/* Classes List */}
+          <div className="border border-border/50 rounded-xl overflow-hidden divide-y divide-border/30 max-h-64 overflow-y-auto">
+            {classes.length === 0 ? (
+              <p className="text-xs text-muted text-center py-6">No classes available.</p>
+            ) : (
+              classes.map((c) => {
+                const isSelected = bulkSelectedIds.includes(c.id)
+                return (
+                  <label
+                    key={c.id}
+                    className={`flex items-center gap-3 p-3 cursor-pointer transition-colors hover:bg-bg-elevated/40 ${
+                      isSelected ? 'bg-brand-500/5' : ''
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setBulkSelectedIds((prev) => [...prev, c.id])
+                        } else {
+                          setBulkSelectedIds((prev) => prev.filter((id) => id !== c.id))
+                        }
+                      }}
+                      className="rounded border-border text-brand-600 focus:ring-brand-600/30"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-text truncate">{c.name}</span>
+                        <span className="text-[11px] text-[#9FBBDE] font-medium shrink-0">
+                          ({c.student_count || 0} students)
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap mt-0.5 text-[10px]">
+                        {c.faculty_name && (
+                          <span className="text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 px-1.5 py-0.2 rounded font-medium">
+                            🏛️ {c.faculty_name}
+                          </span>
+                        )}
+                        {c.department_name && (
+                          <span className="text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/40 px-1.5 py-0.2 rounded font-medium">
+                            📖 {c.department_name}
+                          </span>
+                        )}
+                        {!c.faculty_name && !c.department_name && (
+                          <span className="text-muted italic">Unassigned</span>
+                        )}
+                      </div>
+                    </div>
+                  </label>
+                )
+              })
+            )}
+          </div>
+
+          {/* Footer */}
+          <div className="flex justify-between items-center pt-3 border-t border-border">
+            <span className="text-xs text-muted">
+              {bulkSelectedIds.length > 0 ? (
+                <span>
+                  {bulkSelectedIds.length} class{bulkSelectedIds.length !== 1 ? 'es' : ''} chosen
+                </span>
+              ) : (
+                'Select classes to proceed'
+              )}
+            </span>
+            <div className="flex gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setShowBulkAssign(false)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                loading={bulkLoading}
+                disabled={bulkSelectedIds.length === 0 || !bulkFacultyId}
+                onClick={handleBulkAssign}
+              >
+                <Layers size={13} />
+                Assign {bulkSelectedIds.length > 0 ? `${bulkSelectedIds.length} ` : ''}Class
+                {bulkSelectedIds.length !== 1 ? 'es' : ''}
+              </Button>
+            </div>
           </div>
         </div>
       </Modal>

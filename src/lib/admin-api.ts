@@ -54,13 +54,15 @@ export async function adminCreateUser(
   role: string = 'student',
   phone?: string | null,
   explicitToken?: string,
+  faculty_id?: string | null,
+  department_id?: string | null,
 ): Promise<{ id?: string; error?: string }> {
   try {
     const headers = await getAuthHeaders(explicitToken)
     const r = await fetch('/api/users', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ student_id, name, password, class_id, role, phone }),
+      body: JSON.stringify({ student_id, name, password, class_id, role, phone, faculty_id, department_id }),
     })
     const data = await r.json()
     if (!r.ok) return { error: data.error || 'Failed to create user' }
@@ -71,15 +73,24 @@ export async function adminCreateUser(
 }
 
 export async function adminImportStudentsBatch(
-  students: { student_id: string; name: string; password?: string; phone?: string | null }[],
+  students: {
+    student_id: string
+    name: string
+    password?: string
+    phone?: string | null
+    faculty_id?: string | null
+    department_id?: string | null
+  }[],
   class_id?: string | null,
+  faculty_id?: string | null,
+  department_id?: string | null,
 ): Promise<{ successCount: number; errors: string[] }> {
   try {
     const headers = await getAuthHeaders()
     const r = await fetch('/api/users', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ students, class_id }),
+      body: JSON.stringify({ students, class_id, faculty_id, department_id }),
     })
 
     const data = await r.json()
@@ -95,7 +106,17 @@ export async function adminImportStudentsBatch(
     for (let i = 0; i < students.length; i++) {
       const s = students[i]
       const finalPwd = s.password || s.student_id
-      const res = await adminCreateUser(s.student_id, s.name, finalPwd, class_id, 'student', s.phone, token || undefined)
+      const res = await adminCreateUser(
+        s.student_id,
+        s.name,
+        finalPwd,
+        class_id,
+        'student',
+        s.phone,
+        token || undefined,
+        s.faculty_id || faculty_id,
+        s.department_id || department_id
+      )
       if (res.error) {
         errors.push(`Row ${i + 1} (${s.student_id}): ${res.error}`)
       } else {

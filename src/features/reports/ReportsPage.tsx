@@ -24,6 +24,10 @@ import {
   Printer,
   Search,
   Sparkles,
+  FileSpreadsheet,
+  Building2,
+  BookOpen,
+  User,
 } from 'lucide-react'
 
 interface ClassOption {
@@ -70,6 +74,15 @@ export function ReportsPage() {
   const [classes, setClasses] = useState<ClassOption[]>([])
   const [selectedClassId, setSelectedClassId] = useState<string>('all')
 
+  // Multi-tier reporting scope (Module 7)
+  const [reportScope, setReportScope] = useState<'university' | 'faculty' | 'department' | 'class' | 'student'>('university')
+  const [faculties, setFaculties] = useState<{ id: string; name: string }[]>([])
+  const [departments, setDepartments] = useState<{ id: string; name: string; faculty_id: string }[]>([])
+  const [allStudentsList, setAllStudentsList] = useState<{ id: string; student_id: string; name: string }[]>([])
+  const [selectedFacultyId, setSelectedFacultyId] = useState<string>('all')
+  const [selectedDeptId, setSelectedDeptId] = useState<string>('all')
+  const [selectedStudentId, setSelectedStudentId] = useState<string>('')
+
   // Live ledger data
   const [loadingData, setLoadingData] = useState(true)
   const [contributions, setContributions] = useState<ContributionItem[]>([])
@@ -99,15 +112,23 @@ export function ReportsPage() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
-  // 1. Load Available Classes
+  // 1. Load Available Classes, Faculties, Departments & Students
   useEffect(() => {
-    async function loadClasses() {
+    async function loadAcademicUnits() {
       if (canViewAllClasses) {
-        const { data } = await supabase.from('classes').select('id, name, contribution_target').order('name')
-        if (data) {
-          setClasses(data)
+        const [{ data: classData }, { data: facData }, { data: deptData }, { data: stuData }] = await Promise.all([
+          supabase.from('classes').select('id, name, contribution_target, faculty_id').order('name'),
+          supabase.from('faculties').select('id, name').eq('status', 'active').order('name'),
+          supabase.from('departments').select('id, name, faculty_id').eq('status', 'active').order('name'),
+          supabase.from('profiles').select('id, student_id, name').eq('role', 'student').order('name'),
+        ])
+        if (classData) {
+          setClasses(classData)
           if (activeClassId) setSelectedClassId(activeClassId)
         }
+        if (facData) setFaculties(facData)
+        if (deptData) setDepartments(deptData)
+        if (stuData) setAllStudentsList(stuData)
       } else {
         // Regular class admin: use assigned classes
         if (adminClasses && adminClasses.length > 0) {
@@ -117,14 +138,29 @@ export function ReportsPage() {
         }
       }
     }
-    loadClasses()
+    loadAcademicUnits()
   }, [canViewAllClasses, activeClassId, adminClasses])
 
-  // 2. Fetch Live Financial Records based on Selected Scope
+  // 2. Fetch Live Financial Records based on Selected Scope (Module 7: Student, Class, Dept, Faculty, University)
   useEffect(() => {
     async function fetchLedgerData() {
       setLoadingData(true)
       try {
+        let targetClassIds: string[] | null = null
+        let targetStudentIds: string[] | null = null
+
+        if (reportScope === 'class') {
+          if (selectedClassId !== 'all') targetClassIds = [selectedClassId]
+        } else if (reportScope === 'faculty' && selectedFacultyId !== 'all') {
+          const { data: facClasses } = await supabase.from('classes').select('id').eq('faculty_id', selectedFacultyId)
+          targetClassIds = (facClasses ?? []).map((c: any) => c.id)
+        } else if (reportScope === 'department' && selectedDeptId !== 'all') {
+          const { data: deptStudents } = await supabase.from('profiles').select('id').eq('department_id', selectedDeptId).eq('role', 'student')
+          targetStudentIds = (deptStudents ?? []).map((s: any) => s.id)
+        } else if (reportScope === 'student' && selectedStudentId) {
+          targetStudentIds = [selectedStudentId]
+        }
+
         // A. Contributions
         let contribQuery = supabase
           .from('contributions')
@@ -132,9 +168,13 @@ export function ReportsPage() {
           .is('deleted_at', null)
           .order('date', { ascending: false })
 
-        if (selectedClassId !== 'all') {
-          contribQuery = contribQuery.eq('class_id', selectedClassId)
-        } else if (!canViewAllClasses && adminClasses.length > 0) {
+        if (targetClassIds) {
+          contribQuery = contribQuery.in('class_id', targetClassIds)
+        }
+        if (targetStudentIds) {
+          contribQuery = contribQuery.in('student_id', targetStudentIds)
+        }
+        if (reportScope === 'university' && !canViewAllClasses && adminClasses.length > 0) {
           contribQuery = contribQuery.in('class_id', adminClasses.map((c) => c.id))
         }
 
@@ -146,8 +186,16 @@ export function ReportsPage() {
           .select('id, description, amount, date, category, class_id')
           .order('date', { ascending: false })
 
-        if (selectedClassId !== 'all') {
-          expenseQuery = expenseQuery.eq('class_id', selectedClassId)
+        if (targetClassIds) {
+          expenseQuery = expenseQuery.in('class_id', targetClassIds)
+        }
+        if (reportScope === 'student' || reportScope === 'department') {
+          // Department / student specific expenses if any, or empty if class-level
+          if (targetClassIds) {
+            expenseQuery = expenseQuery.in('class_id', targetClassIds)
+          } else {
+            expenseQuery = expenseQuery.eq('id', '00000000-0000-0000-0000-000000000000')
+          }
         } else if (!canViewAllClasses && adminClasses.length > 0) {
           expenseQuery = expenseQuery.in('class_id', adminClasses.map((c) => c.id))
         }
@@ -161,16 +209,19 @@ export function ReportsPage() {
           .eq('role', 'student')
           .order('name')
 
-        if (selectedClassId !== 'all') {
-          studentQuery = studentQuery.eq('class_id', selectedClassId)
+        if (targetClassIds) {
+          studentQuery = studentQuery.in('class_id', targetClassIds)
+        }
+        if (targetStudentIds) {
+          studentQuery = studentQuery.in('id', targetStudentIds)
         } else if (!canViewAllClasses && adminClasses.length > 0) {
           studentQuery = studentQuery.in('class_id', adminClasses.map((c) => c.id))
         }
 
         const { data: stuData } = await studentQuery
 
-        // D. Target for single class
-        if (selectedClassId !== 'all') {
+        // D. Target for single class or scope
+        if (reportScope === 'class' && selectedClassId !== 'all') {
           const found = classes.find((c) => c.id === selectedClassId)
           setClassTarget(found?.contribution_target || 0)
         } else {
@@ -203,7 +254,7 @@ export function ReportsPage() {
     }
 
     fetchLedgerData()
-  }, [selectedClassId, canViewAllClasses, adminClasses, classes])
+  }, [reportScope, selectedClassId, selectedFacultyId, selectedDeptId, selectedStudentId, canViewAllClasses, adminClasses, classes])
 
   // Calculated Real-time Financial Totals
   const totalContributions = useMemo(() => {
@@ -225,11 +276,26 @@ export function ReportsPage() {
     return { total, cleared, partial, unpaid, pct }
   }, [students, classTarget])
 
-  const selectedClassName = useMemo(() => {
-    if (selectedClassId === 'all') return 'All Classes (Institute Master Overview)'
+  const selectedScopeLabel = useMemo(() => {
+    if (reportScope === 'university') return 'Entire University (Master Ledger)'
+    if (reportScope === 'faculty') {
+      const f = faculties.find((fa) => fa.id === selectedFacultyId)
+      return f ? `Faculty: ${f.name}` : 'All Faculties'
+    }
+    if (reportScope === 'department') {
+      const d = departments.find((de) => de.id === selectedDeptId)
+      return d ? `Department: ${d.name}` : 'All Departments'
+    }
+    if (reportScope === 'student') {
+      const st = allStudentsList.find((s) => s.id === selectedStudentId)
+      return st ? `Student: ${st.name} (${st.student_id})` : 'Individual Student Statement'
+    }
+    if (selectedClassId === 'all') return 'All Classes'
     const c = classes.find((cl) => cl.id === selectedClassId)
-    return c ? c.name : 'Class'
-  }, [selectedClassId, classes])
+    return c ? `Class: ${c.name}` : 'Class'
+  }, [reportScope, selectedFacultyId, faculties, selectedDeptId, departments, selectedStudentId, allStudentsList, selectedClassId, classes])
+
+  const selectedClassName = selectedScopeLabel
 
   // Filtered rows for on-screen interactive table preview
   const filteredContributions = useMemo(() => {
@@ -258,6 +324,51 @@ export function ReportsPage() {
       (s) => s.name.toLowerCase().includes(q) || s.student_id.toLowerCase().includes(q)
     )
   }, [students, searchQuery])
+
+  // Excel 1-Click Export Handler (Module 7)
+  async function handleExportExcel() {
+    setDownloading('excel')
+    try {
+      const XLSX = await import('xlsx')
+      let exportData: any[] = []
+      let sheetName = 'Report'
+
+      if (activeTab === 'contributions') {
+        sheetName = 'Contributions'
+        exportData = filteredContributions.map((c) => ({
+          'Date': formatDate(c.date),
+          'Student ID': c.profiles?.student_id || '',
+          'Student Name': c.profiles?.name || '',
+          'Amount ($)': Number(c.amount),
+        }))
+      } else if (activeTab === 'expenses') {
+        sheetName = 'Expenses'
+        exportData = filteredExpenses.map((e) => ({
+          'Date': formatDate(e.date),
+          'Description': e.description,
+          'Category': e.category || 'General',
+          'Amount ($)': Number(e.amount),
+        }))
+      } else {
+        sheetName = 'Students'
+        exportData = filteredStudents.map((s) => ({
+          'Student ID': s.student_id,
+          'Name': s.name,
+          'Phone': s.phone || '',
+          'Total Paid ($)': s.total_paid || 0,
+          'Target ($)': classTarget,
+          'Status': (s.total_paid || 0) >= classTarget ? 'Paid' : (s.total_paid || 0) > 0 ? 'Partial' : 'Unpaid',
+        }))
+      }
+
+      const ws = XLSX.utils.json_to_sheet(exportData)
+      const wb = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(wb, ws, sheetName)
+      XLSX.writeFile(wb, `${selectedScopeLabel.replace(/[^a-zA-Z0-9_-]/g, '_')}_${sheetName}.xlsx`)
+    } finally {
+      setDownloading(null)
+    }
+  }
 
   // PDF Handlers
   async function handleDownloadContributions() {
@@ -375,27 +486,107 @@ export function ReportsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Class Filter Selector */}
-          <div className="flex items-center gap-2 bg-white dark:bg-[#132033] border border-[#ECECEC] dark:border-[#1e3550] rounded-xl px-3 py-1.5 shadow-2xs">
-            <School size={15} className="text-[#1176BC] shrink-0" />
-            <select
-              value={selectedClassId}
-              onChange={(e) => setSelectedClassId(e.target.value)}
-              className="bg-transparent text-xs font-semibold text-[#1a2332] dark:text-[#e8f0f8] focus:outline-hidden cursor-pointer"
-            >
-              {canViewAllClasses && (
-                <option value="all" className="bg-white dark:bg-[#132033]">
-                  All Classes (Master Ledger)
-                </option>
-              )}
-              {classes.map((c) => (
-                <option key={c.id} value={c.id} className="bg-white dark:bg-[#132033]">
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Report Scope Selector (Module 7: Student, Class, Dept, Faculty, University) */}
+          {canViewAllClasses && (
+            <div className="flex items-center gap-1.5 bg-white dark:bg-[#132033] border border-[#ECECEC] dark:border-[#1e3550] rounded-xl px-2.5 py-1.5 shadow-2xs">
+              <span className="text-[10px] font-bold text-muted uppercase tracking-wider">Level:</span>
+              <select
+                value={reportScope}
+                onChange={(e) => setReportScope(e.target.value as any)}
+                className="bg-transparent text-xs font-semibold text-[#1a2332] dark:text-[#e8f0f8] focus:outline-hidden cursor-pointer"
+              >
+                <option value="university" className="bg-white dark:bg-[#132033]">🏛️ Entire University</option>
+                <option value="faculty" className="bg-white dark:bg-[#132033]">🏢 By Faculty</option>
+                <option value="department" className="bg-white dark:bg-[#132033]">📖 By Department</option>
+                <option value="class" className="bg-white dark:bg-[#132033]">📚 By Class</option>
+                <option value="student" className="bg-white dark:bg-[#132033]">👤 By Student</option>
+              </select>
+            </div>
+          )}
+
+          {/* Sub-selector based on reportScope */}
+          {reportScope === 'faculty' && (
+            <div className="flex items-center gap-2 bg-white dark:bg-[#132033] border border-[#ECECEC] dark:border-[#1e3550] rounded-xl px-3 py-1.5 shadow-2xs">
+              <Building2 size={15} className="text-[#1176BC] shrink-0" />
+              <select
+                value={selectedFacultyId}
+                onChange={(e) => setSelectedFacultyId(e.target.value)}
+                className="bg-transparent text-xs font-semibold text-[#1a2332] dark:text-[#e8f0f8] focus:outline-hidden cursor-pointer"
+              >
+                <option value="all" className="bg-white dark:bg-[#132033]">All Faculties</option>
+                {faculties.map((f) => (
+                  <option key={f.id} value={f.id} className="bg-white dark:bg-[#132033]">{f.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {reportScope === 'department' && (
+            <div className="flex items-center gap-2 bg-white dark:bg-[#132033] border border-[#ECECEC] dark:border-[#1e3550] rounded-xl px-3 py-1.5 shadow-2xs">
+              <BookOpen size={15} className="text-[#1176BC] shrink-0" />
+              <select
+                value={selectedDeptId}
+                onChange={(e) => setSelectedDeptId(e.target.value)}
+                className="bg-transparent text-xs font-semibold text-[#1a2332] dark:text-[#e8f0f8] focus:outline-hidden cursor-pointer"
+              >
+                <option value="all" className="bg-white dark:bg-[#132033]">All Departments</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id} className="bg-white dark:bg-[#132033]">{d.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {reportScope === 'student' && (
+            <div className="flex items-center gap-2 bg-white dark:bg-[#132033] border border-[#ECECEC] dark:border-[#1e3550] rounded-xl px-3 py-1.5 shadow-2xs">
+              <User size={15} className="text-[#1176BC] shrink-0" />
+              <select
+                value={selectedStudentId}
+                onChange={(e) => setSelectedStudentId(e.target.value)}
+                className="bg-transparent text-xs font-semibold text-[#1a2332] dark:text-[#e8f0f8] focus:outline-hidden cursor-pointer"
+              >
+                <option value="" className="bg-white dark:bg-[#132033]">-- Choose Student --</option>
+                {allStudentsList.map((s) => (
+                  <option key={s.id} value={s.id} className="bg-white dark:bg-[#132033]">{s.name} ({s.student_id})</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {(reportScope === 'class' || !canViewAllClasses) && (
+            <div className="flex items-center gap-2 bg-white dark:bg-[#132033] border border-[#ECECEC] dark:border-[#1e3550] rounded-xl px-3 py-1.5 shadow-2xs">
+              <School size={15} className="text-[#1176BC] shrink-0" />
+              <select
+                value={selectedClassId}
+                onChange={(e) => setSelectedClassId(e.target.value)}
+                className="bg-transparent text-xs font-semibold text-[#1a2332] dark:text-[#e8f0f8] focus:outline-hidden cursor-pointer"
+              >
+                {canViewAllClasses && (
+                  <option value="all" className="bg-white dark:bg-[#132033]">
+                    All Classes (Master Ledger)
+                  </option>
+                )}
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id} className="bg-white dark:bg-[#132033]">
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Excel Export Button */}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleExportExcel}
+            loading={downloading === 'excel'}
+            className="flex items-center gap-1.5 h-8.5 text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
+          >
+            <FileSpreadsheet size={14} />
+            <span>Export Excel</span>
+          </Button>
 
           {/* Quick Print Page Button */}
           <Button

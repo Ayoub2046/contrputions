@@ -21,16 +21,23 @@ export function useStudents(classId?: string | null) {
 
   useEffect(() => { fetch() }, [classId])
 
-  async function create(studentId: string, name: string, password: string, passwordClassId?: string, phone?: string | null) {
+  async function create(studentId: string, name: string, password: string, passwordClassId?: string, phone?: string | null, facultyId?: string | null, departmentId?: string | null) {
     const { error } = await adminCreateUser(studentId, name, password, passwordClassId ?? classId ?? null, 'student', phone || null)
     if (error) return error
+    // Attach faculty/department after creation
+    if (!error && (facultyId || departmentId)) {
+      const { data: newProfile } = await supabase.from('profiles').select('id').eq('student_id', studentId).single()
+      if (newProfile) {
+        await supabase.from('profiles').update({ faculty_id: facultyId ?? null, department_id: departmentId ?? null }).eq('id', newProfile.id)
+      }
+    }
     fetch()
     return null
   }
 
   async function updateProfile(
     id: string,
-    updates: { student_id?: string; name?: string; phone?: string | null; class_id?: string | null },
+    updates: { student_id?: string; name?: string; phone?: string | null; class_id?: string | null; faculty_id?: string | null; department_id?: string | null },
     newPassword?: string
   ) {
     // Instant optimistic UI update
@@ -94,12 +101,17 @@ export function useStudents(classId?: string | null) {
     return error?.message ?? null
   }
 
-  async function importCSV(parsedRows: ParsedStudentRow[], importClassId?: string): Promise<string[]> {
+  async function importCSV(
+    parsedRows: ParsedStudentRow[],
+    importClassId?: string,
+    facultyId?: string | null,
+    departmentId?: string | null,
+  ): Promise<string[]> {
     const targetClass = importClassId ?? classId ?? null
     if (!targetClass) {
       return ['Please select a target class first before importing students to assign them properly.']
     }
-    const { successCount, errors } = await adminImportStudentsBatch(parsedRows, targetClass)
+    const { successCount, errors } = await adminImportStudentsBatch(parsedRows, targetClass, facultyId, departmentId)
     if (successCount > 0) {
       await fetch()
     }

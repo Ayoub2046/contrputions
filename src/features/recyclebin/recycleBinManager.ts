@@ -1,7 +1,7 @@
 import { supabase } from '../../lib/supabase'
 import { adminCreateUser } from '../../lib/admin-api'
 
-export type RecycleItemType = 'student' | 'expense' | 'contribution' | 'class'
+export type RecycleItemType = 'student' | 'expense' | 'contribution' | 'class' | 'faculty' | 'department'
 
 export interface RecycleBinItem {
   id: string
@@ -217,6 +217,31 @@ export async function restoreRecycleItem(item: RecycleBinItem): Promise<string |
         id: d.id || item.item_id,
         name: d.name || item.name,
         contribution_target: Number(d.contribution_target || 0),
+        faculty_id: d.faculty_id || null,
+        department_id: d.department_id || null,
+        batch: d.batch || null,
+      } as never)
+      if (error) return error.message
+    } else if (item.item_type === 'faculty') {
+      const d = item.details || {}
+      const { error } = await supabase.from('faculties').insert({
+        id: d.id || item.item_id,
+        name: d.name || item.name,
+        description: d.description || null,
+        status: d.status || 'active',
+        office_location: d.office_location || null,
+        contact_email: d.contact_email || null,
+        contact_phone: d.contact_phone || null,
+        dean_name: d.dean_name || null,
+      } as never)
+      if (error) return error.message
+    } else if (item.item_type === 'department') {
+      const d = item.details || {}
+      const { error } = await supabase.from('departments').insert({
+        id: d.id || item.item_id,
+        faculty_id: d.faculty_id,
+        name: d.name || item.name,
+        status: d.status || 'active',
       } as never)
       if (error) return error.message
     }
@@ -244,6 +269,12 @@ export async function permanentDeleteRecycleItem(item: RecycleBinItem): Promise<
       if (error) return error.message
     } else if (item.item_type === 'class') {
       const { error } = await supabase.from('classes').delete().eq('id', item.item_id)
+      if (error) return error.message
+    } else if (item.item_type === 'faculty') {
+      const { error } = await supabase.from('faculties').delete().eq('id', item.item_id)
+      if (error) return error.message
+    } else if (item.item_type === 'department') {
+      const { error } = await supabase.from('departments').delete().eq('id', item.item_id)
       if (error) return error.message
     }
 

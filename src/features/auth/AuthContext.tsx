@@ -30,18 +30,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [adminClasses, setAdminClasses] = useState<AdminClassInfo[]>([])
 
   async function fetchAdminClasses(profile: Profile) {
-    if (profile.role !== 'admin') return
-    const { data } = await supabase
-      .from('class_admins')
-      .select('class_id, classes!class_admins_class_id_fkey(name)')
-      .eq('admin_id', profile.id)
-    if (data) {
-      const mapped = data.map((r: any) => ({ id: r.class_id, name: r.classes?.name ?? 'Unknown' }))
-      setAdminClasses(mapped)
-      const ids = mapped.map((r) => r.id)
-      setAdminClassIds(ids)
-      if (ids.length > 0 && !activeClassId) {
-        setActiveClassId(ids[0])
+    if (profile.role === 'admin') {
+      const { data } = await supabase
+        .from('class_admins')
+        .select('class_id, classes!class_admins_class_id_fkey(name)')
+        .eq('admin_id', profile.id)
+      if (data) {
+        const mapped = data.map((r: any) => ({ id: r.class_id, name: r.classes?.name ?? 'Unknown' }))
+        setAdminClasses(mapped)
+        const ids = mapped.map((r) => r.id)
+        setAdminClassIds(ids)
+        if (ids.length > 0 && !activeClassId) {
+          setActiveClassId(ids[0])
+        }
+      }
+    } else if (profile.role === 'class_finance_manager') {
+      const { data } = await supabase
+        .from('class_finance_managers')
+        .select('class_id, classes!class_finance_managers_class_id_fkey(name)')
+        .eq('profile_id', profile.id)
+      if (data && data.length > 0) {
+        const mapped = data.map((r: any) => ({ id: r.class_id, name: r.classes?.name ?? 'Assigned Class' }))
+        setAdminClasses(mapped)
+        setAdminClassIds(mapped.map((r) => r.id))
+        setActiveClassId(mapped[0].id)
+      } else if (profile.class_id) {
+        setActiveClassId(profile.class_id)
+      }
+    } else if (profile.role === 'faculty_finance_manager') {
+      let facultyId = profile.faculty_id
+      if (!facultyId) {
+        const { data: ffm } = await supabase.from('faculty_finance_managers').select('faculty_id').eq('profile_id', profile.id).maybeSingle()
+        if (ffm) facultyId = ffm.faculty_id
+      }
+      if (facultyId) {
+        const { data: facClasses } = await supabase.from('classes').select('id, name').eq('faculty_id', facultyId).order('name')
+        if (facClasses && facClasses.length > 0) {
+          setAdminClasses(facClasses)
+          setAdminClassIds(facClasses.map((c) => c.id))
+          if (!activeClassId) setActiveClassId(facClasses[0].id)
+        }
       }
     }
   }

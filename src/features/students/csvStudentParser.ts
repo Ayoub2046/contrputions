@@ -3,6 +3,8 @@ export interface ParsedStudentRow {
   name: string
   password?: string
   phone?: string | null
+  faculty?: string | null
+  department?: string | null
 }
 
 // ─── Shared column-mapping logic ───────────────────────────────────────────────
@@ -12,6 +14,8 @@ function mapColumns(grid: string[][]): {
   nameCol: number
   phoneCol: number
   pwdCol: number
+  facultyCol: number
+  deptCol: number
   dataRows: string[][]
 } {
   const idKeywords = [
@@ -21,8 +25,10 @@ function mapColumns(grid: string[][]): {
   const nameKeywords = ['student_name', 'student name', 'name', 'full_name', 'fullname', 'student']
   const phoneKeywords = ['phone', 'mobile', 'tel', 'telephone', 'contact', 'phone_number']
   const pwdKeywords = ['password', 'pass', 'pwd']
+  const facultyKeywords = ['faculty', 'faculty_name', 'fac']
+  const deptKeywords = ['department', 'dept', 'department_name', 'dept_name']
 
-  let idCol = -1, nameCol = -1, pwdCol = -1, phoneCol = -1, hasHeader = false
+  let idCol = -1, nameCol = -1, pwdCol = -1, phoneCol = -1, facultyCol = -1, deptCol = -1, hasHeader = false
   const headerRow = grid[0]
 
   for (let c = 0; c < headerRow.length; c++) {
@@ -37,6 +43,8 @@ function mapColumns(grid: string[][]): {
     else if (nameKeywords.includes(cleanHeader)) { nameCol = c; hasHeader = true }
     else if (phoneKeywords.includes(cleanHeader)) { phoneCol = c; hasHeader = true }
     else if (pwdKeywords.includes(cleanHeader)) { pwdCol = c; hasHeader = true }
+    else if (facultyKeywords.includes(cleanHeader)) { facultyCol = c; hasHeader = true }
+    else if (deptKeywords.includes(cleanHeader)) { deptCol = c; hasHeader = true }
   }
 
   const dataRows = hasHeader ? grid.slice(1) : grid
@@ -69,7 +77,7 @@ function mapColumns(grid: string[][]): {
   if (idCol === -1) idCol = 0
   if (nameCol === -1) nameCol = 1
 
-  return { idCol, nameCol, phoneCol, pwdCol, dataRows }
+  return { idCol, nameCol, phoneCol, pwdCol, facultyCol, deptCol, dataRows }
 }
 
 function extractRows(
@@ -78,6 +86,8 @@ function extractRows(
   nameCol: number,
   phoneCol: number,
   pwdCol: number,
+  facultyCol: number = -1,
+  deptCol: number = -1,
 ): { rows: ParsedStudentRow[]; parseErrors: string[] } {
   const rows: ParsedStudentRow[] = []
   const parseErrors: string[] = []
@@ -88,6 +98,8 @@ function extractRows(
     const rawName = String(row[nameCol] ?? '').trim()
     const rawPwd  = pwdCol  !== -1 && row[pwdCol]  ? String(row[pwdCol]).trim()  : ''
     const rawPhone = phoneCol !== -1 && row[phoneCol] ? String(row[phoneCol]).trim() : null
+    const rawFaculty = facultyCol !== -1 && row[facultyCol] ? String(row[facultyCol]).trim() : null
+    const rawDept = deptCol !== -1 && row[deptCol] ? String(row[deptCol]).trim() : null
 
     if (!rawId && !rawName) continue // blank line
     if (!rawId || !rawName) {
@@ -100,6 +112,8 @@ function extractRows(
       name: rawName,
       password: rawPwd && rawPwd.length >= 4 ? rawPwd : rawId,
       phone: rawPhone || null,
+      faculty: rawFaculty || null,
+      department: rawDept || null,
     })
   }
 
@@ -148,8 +162,8 @@ export function parseStudentCsv(rawText: string): { rows: ParsedStudentRow[]; pa
     return { rows: [], parseErrors: ['No readable rows found in CSV'] }
   }
 
-  const { idCol, nameCol, phoneCol, pwdCol, dataRows } = mapColumns(grid)
-  return extractRows(dataRows, idCol, nameCol, phoneCol, pwdCol)
+  const { idCol, nameCol, phoneCol, pwdCol, facultyCol, deptCol, dataRows } = mapColumns(grid)
+  return extractRows(dataRows, idCol, nameCol, phoneCol, pwdCol, facultyCol, deptCol)
 }
 
 // ─── Excel parser (uses SheetJS loaded from CDN / bundled) ────────────────────
@@ -172,6 +186,6 @@ export async function parseStudentExcel(
 
   if (grid.length === 0) return { rows: [], parseErrors: ['Excel sheet is empty'] }
 
-  const { idCol, nameCol, phoneCol, pwdCol, dataRows } = mapColumns(grid)
-  return extractRows(dataRows, idCol, nameCol, phoneCol, pwdCol)
+  const { idCol, nameCol, phoneCol, pwdCol, facultyCol, deptCol, dataRows } = mapColumns(grid)
+  return extractRows(dataRows, idCol, nameCol, phoneCol, pwdCol, facultyCol, deptCol)
 }

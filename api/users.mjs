@@ -249,7 +249,9 @@ export default async function handler(req, res) {
               name: cleanName,
               phone: phone ? String(phone).trim() : null,
               role: 'student',
-              class_id: targetClassId,
+              class_id: item.class_id || targetClassId,
+              faculty_id: item.faculty_id || body.faculty_id || null,
+              department_id: item.department_id || body.department_id || null,
             }),
           })
 
@@ -316,6 +318,8 @@ export default async function handler(req, res) {
           phone: phone || null,
           role: targetRole,
           class_id: targetClassId,
+          faculty_id: body.faculty_id || null,
+          department_id: body.department_id || null,
         }),
       })
 
@@ -330,7 +334,7 @@ export default async function handler(req, res) {
       }
 
       // Store in admin_passwords vault if administrative role
-      if (targetRole === 'admin' || targetRole === 'finance_manager' || targetRole === 'super_admin') {
+      if (['admin', 'finance_manager', 'faculty_finance_manager', 'class_finance_manager', 'super_admin'].includes(targetRole)) {
         try {
           await fetch(`${SUPABASE_URL}/rest/v1/admin_passwords`, {
             method: 'POST',

@@ -64,7 +64,7 @@ export function StudentsPage() {
   }, [isAdmin, isFinanceManager, activeClassId])
 
   const [showForm, setShowForm] = useState(false)
-  const [editStudent, setEditStudent] = useState<{ id: string; student_id: string; name: string; phone?: string; class_id?: string } | null>(null)
+  const [editStudent, setEditStudent] = useState<{ id: string; student_id: string; name: string; phone?: string; class_id?: string; faculty_id?: string | null; department_id?: string | null } | null>(null)
   const [showImport, setShowImport] = useState(false)
   const [importClassId, setImportClassId] = useState('')
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
@@ -128,16 +128,49 @@ export function StudentsPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'partial' | 'unpaid'>('all')
   const filters = ['all', 'paid', 'partial', 'unpaid'] as const
 
+  // Academic filters (Module 3: Faculty, Department, Class, Batch)
+  const [faculties, setFaculties] = useState<{ id: string; name: string }[]>([])
+  const [departments, setDepartments] = useState<{ id: string; name: string; faculty_id: string }[]>([])
+  const [facultyFilter, setFacultyFilter] = useState<string>('all')
+  const [departmentFilter, setDepartmentFilter] = useState<string>('all')
+  const [batchFilter, setBatchFilter] = useState<string>('all')
+  const [classBatches, setClassBatches] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    supabase.from('faculties').select('id, name').order('name').then(({ data }) => {
+      if (data) setFaculties(data)
+    })
+    supabase.from('departments').select('id, name, faculty_id').order('name').then(({ data }) => {
+      if (data) setDepartments(data)
+    })
+    supabase.from('classes').select('id, batch').then(({ data }) => {
+      if (data) {
+        const map: Record<string, string> = {}
+        data.forEach((c: any) => { if (c.batch) map[c.id] = c.batch })
+        setClassBatches(map)
+      }
+    })
+  }, [])
+
+  const availableBatches = Array.from(new Set(Object.values(classBatches))).filter(Boolean)
+
   const selectClass = 'rounded-btn border border-border-hover bg-bg-card px-3 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-brand-600/30'
 
-  // Apply filters: class filter + status filter
-  const filteredByClass = canViewAllClasses && classFilter !== 'all'
-    ? students.filter(s => s.class_id === classFilter)
-    : students
-
-  const displayStudents = statusFilter === 'all'
-    ? filteredByClass
-    : filteredByClass.filter(s => (paymentData[s.id]?.status ?? 'unpaid') === statusFilter)
+  // Apply filters: class + faculty + department + batch + status filter
+  const displayStudents = students.filter(s => {
+    if (canViewAllClasses && classFilter !== 'all' && s.class_id !== classFilter) return false
+    if (facultyFilter !== 'all' && s.faculty_id !== facultyFilter) return false
+    if (departmentFilter !== 'all' && s.department_id !== departmentFilter) return false
+    if (batchFilter !== 'all') {
+      const studentBatch = s.class_id ? classBatches[s.class_id] : ''
+      if (studentBatch !== batchFilter) return false
+    }
+    if (statusFilter !== 'all') {
+      const status = paymentData[s.id]?.status ?? 'unpaid'
+      if (status !== statusFilter) return false
+    }
+    return true
+  })
 
   const badgeVariant = (status: string) =>
     status === 'paid' ? 'success' : status === 'partial' ? 'warning' : 'danger'
@@ -183,7 +216,7 @@ export function StudentsPage() {
               availableClasses={availableClasses}
               selectedClassId={importClassId}
               onSelectClassId={(id) => setImportClassId(id)}
-              onImport={(rows, targetClassId) => importCSV(rows, targetClassId)}
+              onImport={(rows, targetClassId, facultyId, departmentId) => importCSV(rows, targetClassId, facultyId, departmentId)}
             />
           </CardContent>
         </Card>
@@ -191,27 +224,85 @@ export function StudentsPage() {
 
       <Card>
         <div className="px-4 pt-4 space-y-3">
-          {/* Class filter — super admin & finance manager */}
-          {canViewAllClasses && availableClasses.length > 0 && (
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs text-muted font-medium">Filter by class:</span>
-              <select
-                value={classFilter}
-                onChange={(e) => {
-                  const val = e.target.value
-                  setClassFilter(val)
-                  setActiveClassId(val === 'all' ? null : val)
-                }}
-                className={selectClass}
-                style={{ minWidth: 160 }}
-              >
-                <option value="all">All Classes</option>
-                {availableClasses.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </div>
-          )}
+          {/* Academic filters — class, faculty, department, batch (Module 3) */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {canViewAllClasses && availableClasses.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-muted font-medium">Class:</span>
+                <select
+                  value={classFilter}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setClassFilter(val)
+                    setActiveClassId(val === 'all' ? null : val)
+                  }}
+                  className={selectClass}
+                  style={{ minWidth: 140 }}
+                >
+                  <option value="all">All Classes</option>
+                  {availableClasses.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {faculties.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-muted font-medium">Faculty:</span>
+                <select
+                  value={facultyFilter}
+                  onChange={(e) => {
+                    setFacultyFilter(e.target.value)
+                    setDepartmentFilter('all')
+                  }}
+                  className={selectClass}
+                  style={{ minWidth: 140 }}
+                >
+                  <option value="all">All Faculties</option>
+                  {faculties.map((f) => (
+                    <option key={f.id} value={f.id}>{f.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {departments.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-muted font-medium">Dept:</span>
+                <select
+                  value={departmentFilter}
+                  onChange={(e) => setDepartmentFilter(e.target.value)}
+                  className={selectClass}
+                  style={{ minWidth: 140 }}
+                >
+                  <option value="all">All Departments</option>
+                  {departments
+                    .filter((d) => facultyFilter === 'all' || d.faculty_id === facultyFilter)
+                    .map((d) => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                </select>
+              </div>
+            )}
+
+            {availableBatches.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-muted font-medium">Batch:</span>
+                <select
+                  value={batchFilter}
+                  onChange={(e) => setBatchFilter(e.target.value)}
+                  className={selectClass}
+                  style={{ minWidth: 120 }}
+                >
+                  <option value="all">All Batches</option>
+                  {availableBatches.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
 
           <div className="relative">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -297,7 +388,28 @@ export function StudentsPage() {
                             <span className="text-xs text-muted/60 italic">No phone</span>
                           )}
                         </Td>
-                        <Td className="font-medium text-text">{s.name}</Td>
+                        <Td className="font-medium text-text">
+                          <div>
+                            <span>{s.name}</span>
+                            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                              {s.faculty_id && faculties.find(f => f.id === s.faculty_id) && (
+                                <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-brand-500/10 text-brand-600 font-semibold">
+                                  🏛️ {faculties.find(f => f.id === s.faculty_id)?.name}
+                                </span>
+                              )}
+                              {s.department_id && departments.find(d => d.id === s.department_id) && (
+                                <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-purple-500/10 text-purple-600 font-semibold">
+                                  📖 {departments.find(d => d.id === s.department_id)?.name}
+                                </span>
+                              )}
+                              {s.class_id && classBatches[s.class_id] && (
+                                <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-bg-elevated text-muted">
+                                  Batch: {classBatches[s.class_id]}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </Td>
                         {isAdmin && (
                           <Td>
                             <div className="flex items-center gap-1">
@@ -376,6 +488,8 @@ export function StudentsPage() {
                                       name: s.name,
                                       phone: s.phone,
                                       class_id: s.class_id ?? undefined,
+                                      faculty_id: s.faculty_id ?? null,
+                                      department_id: s.department_id ?? null,
                                     })
                                     setShowForm(true)
                                   }}
@@ -503,6 +617,8 @@ export function StudentsPage() {
                                 name: s.name,
                                 phone: s.phone,
                                 class_id: s.class_id ?? undefined,
+                                faculty_id: s.faculty_id ?? null,
+                                department_id: s.department_id ?? null,
                               })
                               setShowForm(true)
                             }}
@@ -534,10 +650,10 @@ export function StudentsPage() {
           initial={editStudent ?? undefined}
           classId={activeClassId}
           classes={isSuperAdmin ? availableClasses : undefined}
-          onSave={async (sid, name, password, cid, phone) =>
+          onSave={async (sid, name, password, cid, phone, facultyId, departmentId) =>
             editStudent
-              ? update(editStudent.id, { name, phone: phone || null, student_id: sid, ...(cid ? { class_id: cid } : {}) }, password || undefined)
-              : create(sid, name, password!, cid, phone)
+              ? update(editStudent.id, { name, phone: phone || null, student_id: sid, ...(cid ? { class_id: cid } : {}), faculty_id: facultyId ?? null, department_id: departmentId ?? null }, password || undefined)
+              : create(sid, name, password!, cid, phone, facultyId, departmentId)
           }
           onCancel={() => setShowForm(false)}
         />

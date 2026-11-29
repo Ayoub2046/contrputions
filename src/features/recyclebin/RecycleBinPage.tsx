@@ -10,13 +10,15 @@ import { Badge } from '../../components/ui/Badge'
 import { useRecycleBin } from './useRecycleBin'
 import { formatCurrency, formatDate } from '../../lib/utils'
 import { SkeletonTable } from '../../components/ui/Skeleton'
-import { Trash2, RotateCcw, PiggyBank, User, Receipt, School, RefreshCw } from 'lucide-react'
+import { Trash2, RotateCcw, PiggyBank, User, Receipt, School, RefreshCw, Building2, BookOpen } from 'lucide-react'
 import type { RecycleBinItem } from './recycleBinManager'
 
 function itemTypeIcon(type: string) {
   if (type === 'student') return <User size={15} className="text-brand-500" />
   if (type === 'expense') return <Receipt size={15} className="text-warning" />
   if (type === 'class') return <School size={15} className="text-[#1176BC]" />
+  if (type === 'faculty') return <Building2 size={15} className="text-[#1176BC]" />
+  if (type === 'department') return <BookOpen size={15} className="text-emerald-600" />
   return <PiggyBank size={15} className="text-error" />
 }
 
@@ -24,6 +26,8 @@ function itemTypeBadge(type: string) {
   if (type === 'student') return <Badge variant="info">Student</Badge>
   if (type === 'expense') return <Badge variant="warning">Expense</Badge>
   if (type === 'class') return <Badge variant="info">Class</Badge>
+  if (type === 'faculty') return <Badge variant="info">Faculty</Badge>
+  if (type === 'department') return <Badge variant="default">Department</Badge>
   return <Badge variant="danger">Contribution</Badge>
 }
 

@@ -18,7 +18,10 @@
     "lightMode": "Light Mode",
     "recycleBin": "Recycle Bin",
     "landingCms": "Landing Page CMS",
-    "viewLandingPage": "Public Website"
+    "viewLandingPage": "Public Website",
+    "faculties": "Faculties & Depts",
+    "facultyFinance": "Faculty Finance",
+    "classFinance": "Class Finance"
   },
   "auth": {
     "signIn": {
